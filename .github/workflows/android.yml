@@ -81,6 +81,50 @@ jobs:
           test -s "$GUI/TransportGui.java"
           test -s "client-source/сурсы/app/src/main/assets/axiom_car_names.tsv"
           grep -q '^package com.multirium.mobile.gui.network;' "$GUI/DonateGui.java"
+      - name: Apply uploaded client source update
+        run: |
+          set -euo pipefail
+          UPDATE_ARCHIVE="$RUNNER_TEMP/russia-rp-client-update.tar.gz"
+          cat \
+            client-update/parts/01.b64 \
+            client-update/parts/02.b64 \
+            client-update/parts/03.b64 \
+            client-update/parts/04.b64 \
+            client-update/parts/05.b64 \
+            client-update/parts/06.b64 \
+            client-update/parts/07a.b64 \
+            client-update/parts/07b1.b64 \
+            client-update/parts/08.b64 \
+            client-update/parts/09.b64 \
+            | base64 --decode > "$UPDATE_ARCHIVE"
+          echo "a88f864695e2f93b14492355c89a2cdb8a7b0234c9e34df345038c266839ee05  $UPDATE_ARCHIVE" | sha256sum --check -
+          mkdir -p "$RUNNER_TEMP/client-update"
+          tar -xzf "$UPDATE_ARCHIVE" -C "$RUNNER_TEMP/client-update"
+          ROOT="$RUNNER_TEMP/client-update/client"
+          PROJECT="client-source/сурсы"
+          FILES=(
+            app/src/main/java/com/multirium/mobile/gui/network/VehicleModelNames.java
+            app/src/main/java/com/multirium/mobile/gui/network/ModelPreview.java
+            app/src/main/java/com/multirium/mobile/gui/network/DonateGui.java
+            app/src/main/cpp/multirium/net/vehiclepool.cpp
+            app/src/main/cpp/multirium/net/netrpc.cpp
+            app/src/main/cpp/multirium/game/vehicles/vehicle.cpp
+            app/src/main/cpp/multirium/game/renderer/textdraw.cpp
+            app/src/main/cpp/multirium/game/renderer/snapshothelper.cpp
+            app/src/main/assets/axiom_car_names.tsv
+          )
+          test "$(find "$ROOT" -type f | wc -l)" -eq "${#FILES[@]}"
+          for REL in "${FILES[@]}"; do
+            test -s "$ROOT/$REL"
+            install -D -m 0644 "$ROOT/$REL" "$PROJECT/$REL"
+          done
+          GUI="$PROJECT/app/src/main/java/com/multirium/mobile/gui/network"
+          grep -q '^package com.multirium.mobile.gui.network;' "$GUI/VehicleModelNames.java"
+          grep -q '^package com.multirium.mobile.gui.network;' "$GUI/ModelPreview.java"
+          grep -q '^package com.multirium.mobile.gui.network;' "$GUI/DonateGui.java"
+          test -s "$PROJECT/app/src/main/cpp/multirium/net/netrpc.cpp"
+          test -s "$PROJECT/app/src/main/assets/axiom_car_names.tsv"
+          echo "Installed all ${#FILES[@]} uploaded source files into the Android project."
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
