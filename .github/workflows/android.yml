@@ -13,11 +13,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download original Android client archive
         env:
-          GH_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           mkdir -p client-archive
-          gh release download 'v0.1-client,' --repo "antoxagromov263-stack/-RUSSIA-RP-Launcher" --pattern 'default.zip' --dir client-archive
+          gh release download 'v0.1-client' --repo "$GITHUB_REPOSITORY" --pattern 'default.zip' --dir client-archive
       - name: Verify and extract original Android project
         run: |
           set -euo pipefail
