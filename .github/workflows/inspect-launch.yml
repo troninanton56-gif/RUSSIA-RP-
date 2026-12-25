@@ -1,0 +1,57 @@
+name: Inspect launcher launch and server UI
+on:
+  push:
+    branches: [ main ]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download original client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download 'v0.1-client,' --repo "${{ github.repository }}" --pattern 'default.zip' --dir archive
+      - name: Extract relevant launcher sources and layouts
+        run: |
+          set -euo pipefail
+          unzip -q archive/default.zip -d source
+          root="source/сурсы/app/src/main"
+          find "$root" -type f \( -name '*MainFragment*' -o -name '*ServerSelection*' -o -name '*ServersAdapter*' -o -name '*SelectedGameServer*' -o -name '*GTASA*' -o -name '*MainActivity*' -o -name '*launcher_download*' -o -name '*server*' \) -print
+          for f in \
+            java/com/multirium/mobile/launcher/fragments/MainFragment.java \
+            java/com/multirium/mobile/launcher/fragments/ServerSelectionFragment.kt \
+            java/com/multirium/mobile/launcher/fragments/adapter/ServersAdapter.kt \
+            java/com/multirium/mobile/launcher/util/SelectedGameServer.java \
+            java/com/multirium/mobile/launcher/MainActivity.kt \
+            java/com/multirium/mobile/core/GTASA.java \
+            cpp/multirium/main.cpp; do
+            p="$root/$f"
+            if [ -f "$p" ]; then echo "===== $f ====="; sed -n '1,280p' "$p"; fi
+          done
+          echo "===== MainFragment game start implementation ====="
+          sed -n '1420,1495p' "$root/java/com/multirium/mobile/launcher/fragments/MainFragment.java"
+          echo "===== Utils installed/cache checks ====="
+          grep -n -E "isGameInstalled|hasNewCache|GAME_PATH|gamePath|externalFilesDir" "$root/java/com/multirium/mobile/launcher/Utils.java" "$root/java/com/multirium/mobile/launcher/Config.kt" || true
+          sed -n '1,260p' "$root/java/com/multirium/mobile/launcher/Utils.java"
+          echo "===== Config game path Kotlin ====="
+          sed -n '1,220p' "$root/java/com/multirium/mobile/launcher/Config.kt"
+          echo "===== Samp activity and path setup ====="
+          sed -n '1,260p' "$root/java/com/multirium/mobile/core/Samp.java"
+          echo "===== Config game path ====="
+          sed -n '1,240p' "$root/java/com/multirium/mobile/launcher/Config.java"
+          echo "===== manifest activities and permissions ====="
+          grep -n -E 'activity|Samp|GTASA|uses-permission|android:name' "$root/AndroidManifest.xml"
+          echo "===== startGameTimer definition ====="
+          grep -n -E "startGameTimer|startLauncher|GTASA.class|GTASA::class|Intent\(" "$root/java/com/multirium/mobile/launcher/fragments/MainFragment.java" "$root/java/com/multirium/mobile/launcher/MainActivity.kt" || true
+          echo "===== main fragment game start methods ====="
+          line=$(grep -n "startGameTimer" "$root/java/com/multirium/mobile/launcher/fragments/MainFragment.java" | tail -1 | cut -d: -f1 || true)
+          if [ -n "$line" ]; then start=$((line-12)); end=$((line+90)); sed -n "${start},${end}p" "$root/java/com/multirium/mobile/launcher/fragments/MainFragment.java"; fi
+          echo "===== download layout XML ====="
+          cat "$root/res/layout/launcher_download.xml"
+          echo "===== app Gradle native configuration ====="
+          grep -n -E "externalNativeBuild|ndkVersion|abiFilters|jniLibs|cmake|ndkBuild" "source/сурсы/app/build.gradle" || true
+          echo "===== matching layout XML ====="
+          grep -R -n -E 'loadingText|loadingPercent|progressBar|button.*play|Играть|fragmentContainer' "$root/res/layout" || true
+          echo "===== native build configuration ====="
+          find "source/сурсы/app/src/main" -maxdepth 5 \( -name CMakeLists.txt -o -name Android.mk -o -name Application.mk \) -print

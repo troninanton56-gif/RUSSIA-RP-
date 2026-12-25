@@ -1,0 +1,203 @@
+name: Android client build # Rebuild with restored -O2 native optimization
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download original Android client archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download 'v0.1-client,' --repo "${{ github.repository }}" --pattern 'default.zip' --dir client-archive
+      - name: Verify and extract original Android project
+        run: |
+          set -euo pipefail
+          test -s client-archive/default.zip
+          unzip -q client-archive/default.zip -d client-source
+          test -f "client-source/сурсы/settings.gradle"
+          test -f "client-source/сурсы/app/build.gradle"
+      - name: Apply RUSSIA RP server endpoint
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("client-source/сурсы/app/src/main/cpp/multirium/main.cpp")
+          text = source.read_text(encoding="utf-8")
+          old = 'OBFUSCATE("5.182.4.101"), 4745'
+          new = 'OBFUSCATE("178.130.53.117"), 1609'
+          count = text.count(old)
+          if count != 1:
+              raise SystemExit(f"Expected exactly one original server endpoint, found {count}")
+          source.write_text(text.replace(old, new), encoding="utf-8")
+          print("Server endpoint updated to 178.130.53.117:1609")
+          PY
+      - name: Enable native client build and configure Piter server
+        run: python3 patches/prepare_client.py
+      - name: Apply RUSSIA RP launcher logo
+        run: python3 patches/branding.py
+      - name: Fix donation vehicle previews and restore original HUD logo
+        run: python3 patches/fix_donate_vehicle_logo.py
+      - name: Restore native CMake build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            client-source/сурсы/app/.cxx
+            client-source/сурсы/app/build/intermediates/cxx
+          key: native-${{ runner.os }}-${{ hashFiles('client-source/сурсы/app/src/main/cpp/**/*') }}
+      - name: Replace legacy cache downloader with RUSSIA RP cache installer
+        run: |
+          set -euo pipefail
+          target="client-source/сурсы/app/src/main/java/com/multirium/mobile/launcher/fragments/DownloadFilesFragment.java"
+          test -f "$target"
+          cp "patches/DownloadFilesFragment.java" "$target"
+          grep -q 'dropbox.com/scl/fi/tzdjzedfmca3se3v079zc/files.zip' "$target"
+      - name: Fix launch detection for installed RUSSIA RP cache
+        run: python3 patches/fix_launch.py
+      - name: Apply RUSSIA RP winter theme and startup cache check
+        run: python3 patches/winter_update.py
+      - name: Add server-panel emblem and winter soundtrack
+        run: python3 patches/winter_polish.py
+      - name: Apply realistic background, adaptive launcher and new winter music
+        run: python3 patches/realism_performance.py
+      - name: Apply supplied in-game GUI sources
+        run: |
+          set -euo pipefail
+          GUI="client-source/сурсы/app/src/main/java/com/multirium/mobile/gui/network"
+          install -D -m 0644 client-overrides/ModelPreview.java "$GUI/ModelPreview.java"
+          install -D -m 0644 client-overrides/DonateGui.java "$GUI/DonateGui.java"
+          install -D -m 0644 client-overrides/TransportGui.java "$GUI/TransportGui.java"
+          install -D -m 0644 client-overrides/axiom_car_names.tsv "client-source/сурсы/app/src/main/assets/axiom_car_names.tsv"
+          test -s "$GUI/ModelPreview.java"
+          test -s "$GUI/DonateGui.java"
+          test -s "$GUI/TransportGui.java"
+          test -s "client-source/сурсы/app/src/main/assets/axiom_car_names.tsv"
+          grep -q '^package com.multirium.mobile.gui.network;' "$GUI/DonateGui.java"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android NDK and CMake
+        run: |
+          set -eu
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;26.1.10909125" "cmake;3.22.1"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      # Keep the debug signing certificate stable between CI builds.
+      # Without this cache, each fresh GitHub runner creates a different key,
+      # so Android may reject an update over the previously installed APK.
+      - name: Restore persistent Android signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: russia-rp-android-debug-signing-v1
+      - name: Create signing key on first build
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storetype JKS \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
+      - name: Build and verify Android client APK
+        run: |
+          set -euo pipefail
+          gradle --no-daemon -p "client-source/сурсы" assembleDebug
+          for ABI in arm64-v8a armeabi-v7a; do
+            NATIVE_LIB=$(find "client-source/сурсы/app/build/intermediates/cxx" -type f -path "*/obj/$ABI/libmultirium-client.so" -print -quit)
+            test -n "$NATIVE_LIB"
+          done
+          APK=$(find "client-source/сурсы/app/build/outputs/apk/debug" -maxdepth 1 -type f -name '*.apk' -print -quit)
+          test -n "$APK"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER=$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print -quit)
+          ZIPALIGN=$(find "$SDK_ROOT/build-tools" -type f -name zipalign -print -quit)
+          AAPT=$(find "$SDK_ROOT/build-tools" -type f -name aapt -print -quit)
+          test -n "$APKSIGNER" && test -n "$ZIPALIGN" && test -n "$AAPT"
+          unzip -t "$APK" >/dev/null
+          "$ZIPALIGN" -c -p 4 "$APK"
+          # Re-sign with both legacy JAR/v1 and modern APK Signature Scheme v2.
+          # v1 is required by Android versions that predate APK Signature Scheme v2.
+          SIGNED_APK="${APK%.apk}-dual-signed.apk"
+          "$APKSIGNER" sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --min-sdk-version 23 \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$SIGNED_APK" "$APK"
+          APK="$SIGNED_APK"
+          unzip -t "$APK" >/dev/null
+          "$ZIPALIGN" -c -p 4 "$APK"
+          # Verify from API 23 so the verifier checks the legacy v1 JAR signature too.
+          # This is a verification override only; it does not change the APK manifest minSdk.
+          VERIFY_OUTPUT=$("$APKSIGNER" verify --verbose --min-sdk-version 23 "$APK")
+          printf '%s\n' "$VERIFY_OUTPUT"
+          printf '%s\n' "$VERIFY_OUTPUT" | grep -F 'Verified using v1 scheme (JAR signing): true'
+          printf '%s\n' "$VERIFY_OUTPUT" | grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true'
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.axiom.mobile'"
+          APK_CONTENTS=$(unzip -Z1 "$APK")
+          echo "$APK_CONTENTS" | grep -Fx 'lib/arm64-v8a/libmultirium-client.so'
+          echo "$APK_CONTENTS" | grep -Fx 'lib/armeabi-v7a/libmultirium-client.so'
+          mkdir -p release
+          install -D "$APK" "release/RUSSIA RP.apk"
+          sha256sum "release/RUSSIA RP.apk" > "release/SHA256SUMS.txt"
+      - name: Publish APK as GitHub Release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-build-${{ github.run_number }}
+          name: Android client build ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          files: |
+            release/RUSSIA RP.apk
+            release/SHA256SUMS.txt
+          generate_release_notes: true
+          make_latest: true
+      - name: Download published APK and verify release integrity
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="android-build-${GITHUB_RUN_NUMBER}"
+          DOWNLOAD_DIR="$RUNNER_TEMP/published-apk"
+          mkdir -p "$DOWNLOAD_DIR"
+          # Download the exact asset through the authenticated GitHub CLI.
+          # This also works for private repositories, unlike an unauthenticated release URL.
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern 'RUSSIA.RP.apk' \
+            --dir "$DOWNLOAD_DIR"
+          DOWNLOADED_APK="$DOWNLOAD_DIR/RUSSIA.RP.apk"
+          test -s "$DOWNLOADED_APK"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER=$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print -quit)
+          test -n "$APKSIGNER"
+          EXPECTED_SHA="$(awk '{print $1; exit}' release/SHA256SUMS.txt)"
+          ACTUAL_SHA="$(sha256sum "$DOWNLOADED_APK" | awk '{print $1}')"
+          test -n "$EXPECTED_SHA"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA"
+          test "$(stat -c%s "$DOWNLOADED_APK")" -eq "$(stat -c%s "release/RUSSIA RP.apk")"
+          unzip -t "$DOWNLOADED_APK" >/dev/null
+          "$APKSIGNER" verify --verbose --min-sdk-version 23 "$DOWNLOADED_APK" | tee "$RUNNER_TEMP/published-apk-signature.txt"
+          grep -F 'Verified using v1 scheme (JAR signing): true' "$RUNNER_TEMP/published-apk-signature.txt"
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/published-apk-signature.txt"
+          echo "Published APK bytes, archive structure and v1/v2 signatures verified: $ACTUAL_SHA"

@@ -1,0 +1,25 @@
+name: Inspect donation screen integration
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-donation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download original Android client archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download 'v0.1-client,' --repo "${{ github.repository }}" --pattern 'default.zip' --dir archive
+      - name: Find donation and shop source files
+        run: |
+          set -euo pipefail
+          unzip -q archive/default.zip -d source
+          root="source/сурсы/app/src/main"
+          echo "===== DONATION FILE CANDIDATES ====="
+          find "$root" -type f \( -iname '*donat*' -o -iname '*donation*' -o -iname '*shop*' -o -iname '*store*' -o -iname '*purchase*' \) -print | sort
+          echo "===== DONATION REFERENCES ====="
+          grep -RniE 'donat|donation|shop|store|purchase' "$root/java" "$root/res" 2>/dev/null | head -n 1200 || true

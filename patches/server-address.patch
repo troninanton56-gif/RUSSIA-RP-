@@ -1,0 +1,6 @@
+diff --git a/app/src/main/cpp/multirium/main.cpp b/app/src/main/cpp/multirium/main.cpp
+--- a/app/src/main/cpp/multirium/main.cpp
++++ b/app/src/main/cpp/multirium/main.cpp
+@@
+-            pNetGame = new CNetGame(OBFUSCATE("5.182.4.101"), 4745, pSettings->Get().szNickName, pSettings->Get().szPassword/*g_pass*/);/*cryptor::create("H0ND4").decrypt()*//*""*/
++            pNetGame = new CNetGame(OBFUSCATE("178.130.53.117"), 1609, pSettings->Get().szNickName, pSettings->Get().szPassword/*g_pass*/);/*cryptor::create("H0ND4").decrypt()*//*""*/

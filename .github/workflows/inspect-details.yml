@@ -1,0 +1,60 @@
+name: Inspect launcher integration points
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download original client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download 'v0.1-client,' --repo "${{ github.repository }}" --pattern 'default.zip' --dir archive
+      - name: Print integration files
+        run: |
+          set -euo pipefail
+          unzip -q archive/default.zip -d source
+          root="source/сурсы/app/src/main"
+          for f in \
+            java/com/multirium/mobile/launcher/fragments/DownloadFilesFragment.java \
+            java/com/multirium/mobile/launcher/fragments/ServerSelectionFragment.kt \
+            java/com/multirium/mobile/launcher/fragments/adapter/ServersAdapter.kt \
+            java/com/multirium/mobile/launcher/Config.kt \
+            java/com/multirium/mobile/launcher/Utils.kt \
+            java/com/multirium/mobile/launcher/util/Utils.java \
+            java/com/multirium/mobile/core/GTASA.java \
+            java/com/multirium/mobile/launcher/fragments/MainFragment.java \
+            java/com/multirium/mobile/launcher/util/SelectedGameServer.java \
+            java/com/multirium/mobile/launcher/LrLauncherPanel.java \
+            java/com/multirium/mobile/launcher/LrServerLoadBar.java \
+            java/com/multirium/mobile/launcher/MainActivity.kt \
+            cpp/game/core/CachePaths.h cpp/game/core/CachePaths.cpp \
+            cpp/multirium/settings.cpp cpp/multirium/main.cpp; do
+            p="$root/$f"
+            if [ -f "$p" ]; then
+              echo "===== $f ====="
+              sed -n '1,260p' "$p"
+            fi
+          done
+      - name: Inspect winter UI assets and server card
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main"
+          for f in \
+            java/com/multirium/mobile/launcher/LrMediaBackground.java \
+            java/com/multirium/mobile/launcher/LrServerCardLayout.java \
+            java/com/multirium/mobile/launcher/LrLauncherPanel.java \
+            java/com/multirium/mobile/launcher/fragments/adapter/ServersAdapter.kt \
+            res/layout/launcher_servers_item.xml \
+            res/layout/lr40_launcher_main.xml \
+            res/layout/lr40_launcher_slots.xml \
+            res/drawable-nodpi/lr40_lr_main_poster.webp \
+            res/drawable-nodpi/lr40_lr_loading_poster.webp; do
+            p="$root/$f"
+            if [ -f "$p" ]; then echo "===== WINTER:$f ====="; case "$f" in *.xml|*.java|*.kt) sed -n '1,300p' "$p";; *) ls -lh "$p";; esac; fi
+          done
+          echo "===== CACHE FILE VALIDATION ====="
+          grep -n -E 'hasRequiredContent|installed\(|CACHE_ID|\.russia-rp-cache' "$root/java/com/multirium/mobile/launcher/fragments/DownloadFilesFragment.java" 2>/dev/null || true

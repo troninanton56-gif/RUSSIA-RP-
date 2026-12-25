@@ -1,0 +1,382 @@
+name: Inspect Android client source
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download original client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p archive
+          gh release download 'v0.1-client,' --repo "${{ github.repository }}" --pattern 'default.zip' --dir archive
+          unzip -q archive/default.zip -d source
+      - name: Locate downloader, server list and asset paths
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root=Path("source/сурсы/app/src/main")
+          print("SOURCE ROOT:", root)
+          for folder in ("java","assets","res","cpp"):
+              p=root/folder
+              if p.exists():
+                  print(f"\n[{folder}]")
+                  for f in list(p.rglob("*"))[:350]:
+                      if f.is_file(): print(f)
+          terms=("download","progress","cache","server","files/","scache","CNetGame","178.130.53.117")
+          print("\nMATCHES:")
+          count=0
+          for f in root.rglob("*"):
+              if not f.is_file() or f.suffix.lower() not in (".java",".kt",".xml",".cpp",".h",".json",".txt",".ini",".gradle"):
+                  continue
+              try: lines=f.read_text(errors="ignore").splitlines()
+              except: continue
+              hits=[(i+1,line[:260]) for i,line in enumerate(lines) if any(t.lower() in line.lower() for t in terms)]
+              if hits:
+                  print(f"\n### {f}")
+                  for n,line in hits[:35]: print(f"{n}: {line}")
+                  count+=1
+                  if count>=80: break
+          PY
+
+      - name: Inspect native build configuration and server selection model
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app"
+          for f in build.gradle src/main/cpp/CMakeLists.txt src/main/cpp/Application.mk src/main/cpp/Android.mk; do
+            p="$root/$f"
+            if [ -f "$p" ]; then
+              echo "===== $f ====="
+              sed -n '1,260p' "$p"
+            fi
+          done
+          for f in \
+            src/main/java/com/multirium/mobile/launcher/util/ServerSelectionStore.kt \
+            src/main/java/com/multirium/mobile/launcher/util/Lists.kt \
+            src/main/java/com/multirium/mobile/launcher/web/ServerInfoResponse.kt \
+            src/main/java/com/multirium/mobile/launcher/web/ServerInfoResponse.java \
+            src/main/java/com/multirium/mobile/launcher/fragments/adapter/ServersAdapter.kt \
+            src/main/java/com/multirium/mobile/launcher/util/SelectedGameServer.java; do
+            p="$root/$f"
+            if [ -f "$p" ]; then
+              echo "===== $f ====="
+              sed -n '1,240p' "$p"
+            fi
+          done
+          echo "===== Native source and build file references ====="
+          grep -R -n -E 'externalNativeBuild|CMakeLists|add_library|libmultirium-client|CNetGame\(' "$root/build.gradle" "$root/src/main/cpp" 2>/dev/null | head -160 || true
+
+      - name: Inspect CMake targets and server list data
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app"
+          for f in src/main/cpp/multirium/CMakeLists.txt src/main/cpp/opus/CMakeLists.txt; do
+            p="$root/$f"
+            if [ -f "$p" ]; then echo "===== $f ====="; sed -n '1,300p' "$p"; fi
+          done
+          echo "===== Server-related source files ====="
+          find "$root/src/main/java/com/multirium/mobile/launcher" -type f | grep -E '/(Lists|ServerInfoResponse|ServerSelectionStore|Interface|MainActivity)' | sort
+          echo "===== Server list declarations and API endpoint ====="
+          grep -R -n -E 'object Lists|class Lists|slist|servers\(|baseUrl\(|serverId|serverName' "$root/src/main/java/com/multirium/mobile/launcher" | head -180 || true
+          echo "===== Native target names ====="
+          grep -R -n -E 'add_library|project\(|CMAKE_CXX_STANDARD|ANDROID_ABI' "$root/src/main/cpp" --include='CMakeLists.txt' --include='*.cmake' | head -180 || true
+
+      - name: Inspect native build helper scripts
+        run: |
+          set -euo pipefail
+          root="source/сурсы"
+          find "$root" -maxdepth 3 -type f -name 'build_native*.sh' -print
+          for f in "$root"/build_native*.sh; do
+            if [ -f "$f" ]; then echo "===== $f ====="; sed -n '1,260p' "$f"; fi
+          done
+          echo "===== Native build references ====="
+          grep -R -n -E 'Build V108 native client first|build_native_arm|cmake --build|CMAKE_TOOLCHAIN_FILE|ANDROID_NDK' "$root/app/build.gradle" "$root" --include='*.sh' --include='*.gradle' | head -180 || true
+
+      - name: Inspect loading animation and app branding
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main"
+          echo "===== Spider animation references ====="
+          grep -R -n -E 'loading_halloween_spider|spider' "$root/java" "$root/res" 2>/dev/null | head -120 || true
+          echo "===== Spider animation metadata ====="
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("source/сурсы/app/src/main/res/raw/loading_halloween_spider.gif")
+          print("exists:", p.is_file())
+          if p.is_file():
+              print("bytes:", p.stat().st_size)
+              try:
+                  from PIL import Image
+                  im = Image.open(p)
+                  print("size:", im.size, "frames:", getattr(im, "n_frames", 1), "duration:", im.info.get("duration"))
+              except Exception as e:
+                  print("Pillow metadata unavailable:", e)
+          PY
+          echo "===== Android manifest ====="
+          sed -n '1,220p' "$root/AndroidManifest.xml"
+          echo "===== App name strings ====="
+          grep -R -n -E 'app_name|AXIOM|Axiom' "$root/res/values" "$root/res/values-ru" 2>/dev/null | head -100 || true
+
+      - name: Print loading screen Kotlin and app strings
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main"
+          for f in java/com/multirium/mobile/gui/LoadingScreen.kt res/values/strings.xml res/layout/game_load_screen.xml; do
+            p="$root/$f"
+            if [ -f "$p" ]; then echo "===== $f ====="; sed -n '1,240p' "$p"; fi
+          done
+
+      - name: Audit donation preview, accessory and graphics paths
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main"
+          for f in \
+            java/com/multirium/mobile/gui/network/DonateGui.java \
+            java/com/multirium/mobile/gui/network/ModelPreview.java \
+            java/com/multirium/mobile/gui/network/SkinOrbit.java; do
+            p="$root/$f"
+            if [ -f "$p" ]; then echo "===== $f ====="; sed -n '1,360p' "$p"; fi
+          done
+          echo "===== Donation and preview call sites ====="
+          grep -R -n -E 'requestDonate|DonateGui|ModelPreview|SkinOrbit|loadModel|load.*skin|add.*accessor|accessor|texture|Texture|set.*Quality|graphics|Graphics|drawDistance|visualQuality|FPSLimit' "$root/java" "$root/cpp" 2>/dev/null | head -420 || true
+          echo "===== Graphics settings files ====="
+          find "$root" -type f | grep -Ei 'setting|graphics|quality|render|texture|donat|accessor|skin' | head -240 || true
+
+      - name: Inspect world texture streaming, vehicle streaming and graphics persistence
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main"
+          echo "===== ASTC / texture archive implementation ====="
+          find "$root/cpp" -type f | grep -Ei 'astc|texture|stream|rwtexture|txd' | head -220
+          grep -R -n -E 'AstcBudget|SelectRetained|PoolCap|LoadTexture|RwTexture|TextureDatabase|CStreaming|RequestModel|LoadAllRequestedModels|RemoveModel|AddImage|ReadTexture' "$root/cpp/multirium" --include='*.cpp' --include='*.h' | head -520 || true
+          echo "===== VEHICLE POOL / MODEL STREAMING ====="
+          for f in cpp/multirium/net/vehiclepool.cpp cpp/multirium/net/vehiclepool.h cpp/multirium/net/remoteplayer.cpp cpp/multirium/game/Streaming.cpp cpp/multirium/game/Streaming.h; do
+            p="$root/$f"; if [ -f "$p" ]; then echo "===== $f ====="; sed -n '1,420p' "$p"; fi
+          done
+          echo "===== PREVIEW JNI / NATIVE MODEL CAPTURE ====="
+          grep -R -n -E 'nativeRequest|onNativeResult|ModelPreview|Preview.*Model|Capture.*Model|vehicle.*preview' "$root/cpp" "$root/java" --include='*.cpp' --include='*.h' --include='*.java' | head -260 || true
+          echo "===== GRAPHICS SETTINGS WRITERS AND DEFAULTS ====="
+          grep -R -n -E 'graphic_settings\.json|paramId|SettingParamId|effectsQuality|textureDetail|skyResolution|GraphicsProfile' "$root/java" "$root/cpp" --include='*.java' --include='*.kt' --include='*.cpp' --include='*.h' | head -420 || true
+          echo "===== DONATION GUI REMAINING SOURCE ====="
+          sed -n '1,520p' "$root/java/com/multirium/mobile/gui/network/DonateGui.java"
+          echo "===== DONATION SERVER PROTOCOL ====="
+          grep -R -n -E 'DONATE|catalogCount|catalogDone|vehicleModel|previewModel|buyPrice|givedonate|Пополнение' "$root/java" "$root/cpp" --include='*.java' --include='*.kt' --include='*.cpp' --include='*.h' | head -300 || true
+
+      - name: Inspect frame pacing, graphics settings and texture budgets
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main/cpp/multirium"
+          for f in \
+            settings.h settings.cpp \
+            game/graphics/nextgen/GraphicsSettings.h \
+            game/graphics/nextgen/GraphicsSettings.cpp \
+            game/graphics/nextgen/PostProcess.h \
+            game/graphics/nextgen/PostProcess.cpp \
+            game/core/textures/TextureThreadGate.h \
+            game/core/textures/AstcBudgetPolicy.h \
+            game/core/textures/AstcDevicePolicy.h; do
+            p="$root/$f"
+            if [ -f "$p" ]; then echo "===== SOURCE:$f ====="; sed -n '1,300p' "$p"; fi
+          done
+          echo "===== FRAME LOOP / FPS / RENDER STATE REFERENCES ====="
+          grep -R -n -E 'FPSLimit|Process\(\)|eglSwapBuffers|glFinish|glFlush|drawDistance|DrawDistance|SetRenderState|PostProcess|GraphicsSettings|Sleep|usleep|nanosleep' "$root" --include='*.cpp' --include='*.h' | head -520 || true
+          echo "===== SETTINGS ASSET ====="
+          sed -n '1,260p' "source/сурсы/app/src/main/assets/settings.ini"
+
+      - name: Inspect multiplayer attached-object pipeline
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main"
+          echo "===== ATTACHED-OBJECT FILES ====="
+          find "$root" -type f | grep -Ei 'attach|accessor|objectpool|remoteplayer|playerped|bone' | head -260 || true
+          echo "===== ATTACHED-OBJECT RPC / RENDER REFERENCES ====="
+          grep -R -n -E 'SetPlayerAttachedObject|RemovePlayerAttachedObject|PlayerAttachedObject|attachedObject|attached_object|AttachObjectToPlayer|AttachToBone|AttachToPed|Attach.*Bone|Bone.*Attach|BONE_|boneId|boneID|AttachedObjects|ATTACHED_OBJECT|SET_PLAYER_ATTACHED_OBJECT|RPC.*ATTACH' "$root/java" "$root/cpp" --include='*.java' --include='*.kt' --include='*.cpp' --include='*.h' 2>/dev/null | head -900 || true
+          echo "===== NETWORK RPC HANDLERS ====="
+          grep -R -n -E 'RPC|rpc|Register.*Handler|Add.*Handler|Packet.*Handler|On.*RPC|ID_PLAYER|PLAYER.*ATTACH' "$root/cpp/multirium/net" --include='*.cpp' --include='*.h' 2>/dev/null | head -500 || true
+          echo "===== PLAYER / OBJECT POOL SOURCE FILES ====="
+          find "$root/cpp/multirium" -type f | grep -Ei '/(player|object|ped|net)/' | sort | head -420 || true
+
+      - name: Print attached-object parsing and attachment implementation
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main/cpp/multirium"
+          for spec in             "net/scriptrpc.cpp:1020:1075"             "net/scriptrpc.cpp:1710:1785"             "net/scriptrpc.cpp:2000:2080"             "net/playerpool.cpp:210:270"             "net/playerpool.h:55:95"             "game/peds/playerped.cpp:2220:2325"             "game/peds/playerped.h:30:70"             "game/peds/playerped.h:195:270"             "game/peds/PlayerPedData.cpp:1:260"             "game/peds/PlayerPedData.h:1:220"             "game/core/World.cpp:45:85"             "net/objectpool.cpp:1:280"             "net/remoteplayer.cpp:1:220"; do
+            file="${spec%%:*}"
+            rest="${spec#*:}"
+            start="${rest%%:*}"
+            end="${rest##*:}"
+            if [ -f "$root/$file" ]; then
+              echo "===== $file lines $start-$end ====="
+              sed -n "${start},${end}p" "$root/$file"
+            fi
+          done
+
+      - name: Inspect accessory model streaming and render hook
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main/cpp/multirium"
+          echo "===== ATTACHMENT UPDATE / RENDER BODY ====="
+          sed -n '2270,2445p' "$root/game/peds/playerped.cpp"
+          echo "===== MODEL LOAD IMPLEMENTATIONS ====="
+          grep -R -n -E 'TryLoadModel|RequestModel\(' "$root/game" --include='*.cpp' --include='*.h' | head -240 || true
+          echo "===== BONE MAPPING IMPLEMENTATIONS ====="
+          grep -R -n -E 'GetInternalBoneIDFromSampID|GetBoneMatrix|FindBone|RpHAnim' "$root/game/peds" "$root/game/animation" --include='*.cpp' --include='*.h' | head -260 || true
+          echo "===== PRE-RENDER HOOK REGISTRATION ====="
+          grep -R -n -E 'ProcessPedsAfterPreRender|RpAtomic|RenderWare' "$root" --include='*.cpp' --include='*.h' | head -220 || true
+
+      - name: Confirm streaming semantics used by accessories
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main/cpp/multirium"
+          for spec in             "game/core/Streaming.cpp:115:155"             "game/core/Streaming.h:165:205"             "game/core/Streaming.cpp:430:470"             "game/objects/Object.cpp:1:130"             "game/objects/Object.h:1:115"             "game/core/World.cpp:20:42"; do
+            file="${spec%%:*}"
+            rest="${spec#*:}"
+            start="${rest%%:*}"
+            end="${rest##*:}"
+            if [ -f "$root/$file" ]; then
+              echo "===== $file lines $start-$end ====="
+              sed -n "${start},${end}p" "$root/$file"
+            fi
+          done
+
+      - name: Audit object model registration and DFF lookup
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main/cpp/multirium"
+          echo "===== MODEL INFO IMPLEMENTATION FILES ====="
+          find "$root" -type f | grep -Ei 'modelinfo|model_info|streaming|object\.cpp|object\.h' | sort | head -240 || true
+          echo "===== REGISTERED MODEL / OBJECT ID CALLS ====="
+          grep -R -n -E 'Register.*Model|Add.*Model|Set.*ModelInfo|GetModelInfo\(|NUM_MODEL_INFOS|IsModelSafeToLoad|IsModelDFF|AddImageToList|SKINS\.IMG|CARS\.IMG|OBJECTS?\.IMG|SAMP.*IMG|ACCESSOR|accessor' "$root" --include='*.cpp' --include='*.h' | head -700 || true
+          echo "===== STREAMING STARTUP / IMAGE LIST ====="
+          sed -n '1,180p' "$root/game/core/Streaming.cpp"
+          sed -n '390,455p' "$root/game/core/Streaming.cpp"
+          echo "===== MODEL INFO LOOKUP DEFINITION ====="
+          grep -R -n -E 'CModelInfo::GetModelInfo|CModelInfo::NUM_MODEL_INFOS|GetModelInfo\(int' "$root/game" --include='*.cpp' --include='*.h' | head -180 || true
+          echo "===== ACCESSORY TEXTURE ARCHIVE USE ====="
+          grep -R -n -E 'lr_accessories|accessories\.astc|lr_skins|astc_arc|archives\.dat' "$root" --include='*.cpp' --include='*.h' --include='*.ini' --include='*.json' | head -280 || true
+
+      - name: Inspect image manifest limits and cache registration
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main/cpp/multirium"
+          echo "===== CACHE PATHS IMPLEMENTATIONS ====="
+          grep -R -n -E 'TOTAL_IMG_ARCHIVES|class CachePaths|namespace CachePaths|ReadImages\(|NewCache\(' "$root" --include='*.cpp' --include='*.h' | head -300 || true
+          echo "===== CACHE PATHS SOURCE FILES ====="
+          find "$root" -type f | grep -Ei 'cachepaths|cache_paths|cachepath|manifest' | sort | head -150 || true
+          echo "===== STREAMING IMAGE LIST FULL CONTEXT ====="
+          sed -n '360,435p' "$root/game/core/Streaming.cpp"
+          echo "===== MANIFEST AND IMG LIMIT DEFINITIONS ====="
+          grep -R -n -B4 -A18 'TOTAL_IMG_ARCHIVES\|ReadImages(const\|ReadImages(' "$root" --include='*.cpp' --include='*.h' | head -420 || true
+          echo "===== CACHE SETUP PATHS ====="
+          grep -R -n -E 'CachePaths::|g_pszStorage|scache\.txt|models/lr_accessories' "$root" --include='*.cpp' --include='*.h' | head -450 || true
+
+      - name: Trace accessory model IDs, bone mapping and object creation
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main/cpp/multirium"
+          echo "===== SAM P BONE MAP DEFINITIONS ====="
+          grep -R -n -E 'GetInternalBoneIDFromSampID|GetSampBone|SAMP.*BONE|BONE.*SAMP' "$root" --include='*.cpp' --include='*.h' | head -260 || true
+          echo "===== ATTACHMENT AND OBJECT FACTORY ====="
+          sed -n '2225,2315p' "$root/game/peds/playerped.cpp"
+          sed -n '1,150p' "$root/game/net/ObjectMP.cpp"
+          grep -R -n -E 'CObject::CObject|CObject\(' "$root/game/objects" --include='*.cpp' --include='*.h' | head -140 || true
+          echo "===== OBJECT MODEL IDE / FILE LOADER ====="
+          sed -n '230,315p' "$root/game/core/FileLoader.cpp"
+          grep -R -n -E 'LoadObjectTypes|LoadObject|AddAtomicModel\(|AddDamageAtomicModel\(' "$root/game/core" "$root/game/modelinfo" --include='*.cpp' --include='*.h' | head -300 || true
+          echo "===== ID AND ARCHIVE MAPPING HELPERS ====="
+          sed -n '1,145p' "$root/game/core/CachePaths.cpp"
+          sed -n '1,90p' "$root/game/core/FileLoader.cpp"
+
+      - name: Inspect exact accessory bone map and render lifecycle
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main/cpp/multirium"
+          echo "===== SAMP BONE MAP FUNCTION ====="
+          sed -n '1660,1725p' "$root/net/scriptrpc.cpp"
+          echo "===== ATTACHMENT UPDATE FUNCTIONS / CALLS ====="
+          grep -R -n -E 'ProcessAttach\(|ProcessAttachedObjects\(|ProcessPedsAfterPreRender|AttachObject\(' "$root" --include='*.cpp' --include='*.h' | head -240 || true
+          echo "===== PLAYER PED ATTACHMENT IMPLEMENTATION ====="
+          grep -n -E 'ProcessAttach|GetAttachedObject|CAttachedPlayerObject' "$root/game/peds/playerped.cpp" "$root/game/peds/playerped.h" | head -180 || true
+          line=$(grep -n 'void CPlayerPed::ProcessAttach' "$root/game/peds/playerped.cpp" | head -1 | cut -d: -f1)
+          if [ -n "$line" ]; then start=$((line-15)); end=$((line+125)); sed -n "${start},${end}p" "$root/game/peds/playerped.cpp"; fi
+          echo "===== RPC ACCESSORY HANDLER ====="
+          grep -n -E 'ScrSetPlayerAttachedObject|RPC_ScrSetPlayerAttachedObject|SetPlayerAttachedObject' "$root/net/scriptrpc.cpp" | head -80 || true
+          line=$(grep -n 'void ScrSetPlayerAttachedObject' "$root/net/scriptrpc.cpp" | head -1 | cut -d: -f1)
+          if [ -n "$line" ]; then start=$((line-10)); end=$((line+95)); sed -n "${start},${end}p" "$root/net/scriptrpc.cpp"; fi
+
+      - name: Inspect object render scheduling and model registration
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main/cpp/multirium"
+          echo "===== WORLD POST-RENDER HOOK ====="
+          sed -n '1,100p' "$root/game/core/World.cpp"
+          echo "===== PLAYER POOL ATTACHED OBJECT LOOP ====="
+          sed -n '205,270p' "$root/net/playerpool.cpp"
+          echo "===== CACHE OBJECT MODEL REGISTRATION ====="
+          sed -n '120,205p' "$root/game/core/FileLoader.cpp"
+          sed -n '235,305p' "$root/game/core/FileLoader.cpp"
+          echo "===== MODEL INFO LOOKUP / OBJECT REGISTRATION ====="
+          grep -R -n -E 'LoadObjectTypes|LoadObjectInfo|LoadObject|AddAtomicModel|SetModelInfo\(' "$root/game" --include='*.cpp' --include='*.h' | head -360 || true
+          echo "===== IMAGE STREAM OPEN AND PATH RESOLUTION ====="
+          sed -n '1,180p' "$root/game/core/CdStreamInfo.cpp"
+          sed -n '1,135p' "$root/game/core/CachePaths.cpp"
+          echo "===== MODEL RESOURCE REQUEST DETAILS ====="
+          sed -n '380,470p' "$root/game/core/Streaming.cpp"
+          sed -n '1,130p' "$root/game/core/Streaming.cpp"
+
+      - name: Inspect attachment object creation and IDE object registration
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main/cpp/multirium"
+          echo "===== ATTACH OBJECT IMPLEMENTATION ====="
+          sed -n '2225,2325p' "$root/game/peds/playerped.cpp"
+          echo "===== ATTACHED OBJECT STRUCT ====="
+          sed -n '1,55p' "$root/game/peds/playerped.h"
+          echo "===== OBJECT CONSTRUCTOR AND MODEL SETUP ====="
+          grep -R -n -E 'CObject::CObject|CObject::Create|new CObject|CreateObject' "$root/game" --include='*.cpp' --include='*.h' | head -260 || true
+          echo "===== OBJECT CLASS SOURCE ====="
+          sed -n '1,220p' "$root/game/objects/Object.cpp"
+          sed -n '1,160p' "$root/game/objects/Object.h"
+          echo "===== IDE LOAD CALL SITES ====="
+          grep -R -n -E 'LoadObjectTypes|LoadObjectInfo|LoadObject\(|LoadObjectTypes\(' "$root" --include='*.cpp' --include='*.h' | head -360 || true
+          echo "===== OBJECT IDE PARSER ====="
+          grep -R -n -E 'CFileLoader::LoadObjectTypes|LoadObjectTypes\(' "$root/game/core" --include='*.cpp' --include='*.h' | head -120 || true
+          echo "===== MODEL INFO OBJECT FACTORY ====="
+          grep -R -n -E 'CModelInfo::AddAtomicModel|CModelInfo::GetModelInfo|CBaseModelInfo::|MODEL_INFO_SIMPLE' "$root/game/modelinfo" "$root/game/core" --include='*.cpp' --include='*.h' | head -260 || true
+
+      - name: Inspect ObjectMP construction and skin hierarchy bone IDs
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main/cpp/multirium"
+          echo "===== OBJECTMP CONSTRUCTOR ====="
+          sed -n '1,190p' "$root/game/net/ObjectMP.cpp"
+          echo "===== MODEL INFO OBJECT REGISTRATION ====="
+          sed -n '1,280p' "$root/game/modelinfo/ModelInfo.cpp"
+          echo "===== IDE LOAD HOOK ====="
+          sed -n '210,255p' "$root/game/core/FileLoader.cpp"
+          echo "===== INTERNAL BONE MAP ====="
+          line=$(grep -n 'int GetInternalBoneIDFromSampID' "$root/net/scriptrpc.cpp" | head -1 | cut -d: -f1)
+          if [ -n "$line" ]; then start=$((line-5)); end=$((line+95)); sed -n "${start},${end}p" "$root/net/scriptrpc.cpp"; fi
+          echo "===== ANIM HIERARCHY HELPERS ====="
+          grep -R -n -E 'GetAnimHierarchyFromSkinClump|RpHAnimIDGetIndex' "$root/game" --include='*.cpp' --include='*.h' | head -160 || true
+          echo "===== MODEL STREAM TYPE CHECK ====="
+          sed -n '45,155p' "$root/game/core/Streaming.cpp"
+
+      - name: Print complete accessory transform and RenderWare hierarchy code
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main/cpp/multirium"
+          echo "===== PLAYERPED PROCESS ATTACH FULL ====="
+          sed -n '2325,2410p' "$root/game/peds/playerped.cpp"
+          echo "===== RWHHELPER CLUMP HIERARCHY ====="
+          sed -n '1,100p' "$root/game/fakerw/RwHelper.cpp"
+          echo "===== FAKE RW HANIM INDEX ====="
+          sed -n '1,100p' "$root/game/fakerw/rphanim.cpp"
+          echo "===== MODELINFO SETMODELINFO / GETMODELINFO ====="
+          grep -n -E 'GetModelInfo\(|SetModelInfo\(|AddAtomicModel\(' "$root/game/modelinfo/ModelInfo.h" "$root/game/modelinfo/ModelInfo.cpp" | head -100

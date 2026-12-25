@@ -1,0 +1,310 @@
+name: Inspect RUSSIA RP cache
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download cache archive from Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p cache-inspect
+          gh release download 'cache.zip' --repo "${{ github.repository }}" --pattern 'files.zip' --dir cache-inspect
+          test -s cache-inspect/files.zip
+          ls -lh cache-inspect/files.zip
+      - name: Inspect ZIP structure without extracting
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          from collections import Counter
+          p = "cache-inspect/files.zip"
+          with zipfile.ZipFile(p) as z:
+              infos = z.infolist()
+              print(f"ZIP entries: {len(infos)}")
+              print(f"Uncompressed total: {sum(x.file_size for x in infos):,} bytes")
+              roots = Counter()
+              exts = Counter()
+              for x in infos:
+                  name = x.filename.replace("\\", "/").lstrip("/")
+                  if name:
+                      roots[name.split("/", 1)[0]] += 1
+                      if "." in name.rsplit("/", 1)[-1]:
+                          exts[name.rsplit(".", 1)[-1].lower()] += 1
+              print("\nTOP-LEVEL PATHS:")
+              for name, count in roots.most_common(80):
+                  print(f"{count:>8}  {name}")
+              print("\nFILE EXTENSIONS:")
+              for ext, count in exts.most_common(40):
+                  print(f"{count:>8}  .{ext}")
+              print("\nFIRST 200 ENTRIES:")
+              for x in infos[:200]:
+                  print(x.filename)
+          PY
+
+      - name: Inspect cache model archives and accessory manifests
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import PurePosixPath
+          p = "cache-inspect/files.zip"
+          with zipfile.ZipFile(p) as z:
+              names = [x.filename for x in z.infolist() if not x.is_dir()]
+              print("ALL MODEL-RELATED ARCHIVE PATHS:")
+              for name in names:
+                  if PurePosixPath(name).suffix.lower() in {".img", ".dff", ".txd", ".ide", ".astc_arc"}:
+                      print(name)
+              print("\nSCACHE / STREAM CONFIG MATCHES:")
+              for name in names:
+                  base = PurePosixPath(name).name.lower()
+                  if base not in {"scache.txt", "scache_small.txt", "scache_small_low.txt", "stream.ini", "archives.dat", "ped_models.json", "object.dat", "default.ide"}:
+                      continue
+                  try:
+                      data = z.read(name).decode("utf-8-sig", "replace")
+                  except Exception as e:
+                      print(f"Could not decode {name}: {e}")
+                      continue
+                  print(f"===== {name} ({len(data.splitlines())} lines) =====")
+                  if base in {"scache.txt", "scache_small.txt", "scache_small_low.txt"}:
+                      hits = [(i, line) for i, line in enumerate(data.splitlines(), 1)
+                              if any(k in line.lower() for k in ("access", "object", "model", "skin", "texdb", "samp"))]
+                      for i, line in hits[:180]:
+                          print(f"{i}: {line[:300]}")
+                  else:
+                      print(data[:16000])
+          PY
+
+      - name: Verify IMG manifest entries and accessory archive contents
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile, struct
+          from pathlib import PurePosixPath
+          p = "cache-inspect/files.zip"
+          with zipfile.ZipFile(p) as z:
+              all_names = set(z.namelist())
+              manifest = "files/models/imglist.dat"
+              print(f"MANIFEST EXISTS: {manifest in all_names}")
+              if manifest in all_names:
+                  raw = z.read(manifest)
+                  print("===== files/models/imglist.dat =====")
+                  print(raw.decode("utf-8-sig", "replace"))
+                  paths = [line.strip().replace("\\", "/") for line in raw.decode("utf-8-sig", "replace").splitlines()
+                           if line.strip() and not line.lstrip().startswith(("#", ";"))]
+                  print(f"MANIFEST PATH COUNT: {len(paths)}")
+                  for item in paths:
+                      full = item if item.startswith("files/") else "files/" + item
+                      print(f"PATH {item!r} exists={full in all_names} size={z.getinfo(full).file_size if full in all_names else -1}")
+              for item in ("files/models/lr_accessories.img","files/models/lr_skins.img","files/models/lr_cars.img"):
+                  print(f"===== IMG CONTENT {item} =====")
+                  if item not in all_names:
+                      print("MISSING")
+                      continue
+                  data = z.read(item)
+                  print(f"bytes={len(data)} magic={data[:8]!r}")
+                  if data[:4] == b"VER2" and len(data) >= 8:
+                      count = struct.unpack_from("<I", data, 4)[0]
+                      print(f"VER2 entries={count}")
+                      limit = min(count, 100)
+                      for i in range(limit):
+                          off = 8 + i*32
+                          if off+32 > len(data): break
+                          sector, size = struct.unpack_from("<II", data, off)
+                          name = data[off+8:off+32].split(b"\\0",1)[0].decode("ascii","replace")
+                          print(f"{i}: {name} sector={sector} sectors={size}")
+                  else:
+                      print("Not VER2 (cannot enumerate using IMG v2 directory parser)")
+          PY
+
+      - name: Inspect accessory model catalog and IDE mappings
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile, struct
+          from pathlib import PurePosixPath
+          p = "cache-inspect/files.zip"
+          with zipfile.ZipFile(p) as z:
+              names = set(z.namelist())
+              def show_text(path, limit=120):
+                  print(f"===== {path} =====")
+                  if path not in names:
+                      print("MISSING")
+                      return ""
+                  raw = z.read(path)
+                  data = raw.decode("utf-8-sig", "replace")
+                  print(f"bytes={len(raw)} lines={len(data.splitlines())}")
+                  for i, line in enumerate(data.splitlines()[:limit],1):
+                      print(f"{i}: {line[:320]}")
+                  return data
+              show_text("files/scache.txt", 100)
+              show_text("files/scache_small.txt", 80)
+              show_text("files/data/default.ide", 160)
+              show_text("files/data/VEHICLES.IDE", 60)
+              manifest = show_text("files/models/imglist.dat", 20)
+              archive = z.read("files/models/lr_accessories.img")
+              count = struct.unpack_from("<I", archive, 4)[0] if archive[:4] == b"VER2" else 0
+              dffs, txds, colls = [], [], []
+              for i in range(count):
+                  off=8+i*32
+                  if off+32>len(archive): break
+                  name=archive[off+8:off+32].split(b"\\0",1)[0].decode("ascii","replace").strip()
+                  ext=PurePosixPath(name).suffix.lower()
+                  if ext==".dff": dffs.append(name)
+                  elif ext==".txd": txds.append(name)
+                  elif ext==".col": colls.append(name)
+              print(f"ACCESSORY IMG COUNTS: dff={len(dffs)} txd={len(txds)} col={len(colls)} entries={count}")
+              print("ACCESSORY DFF SAMPLE:", dffs[:100])
+              print("ACCESSORY TXD SAMPLE:", txds[:80])
+              print("===== DFF NAMES REFERENCED BY TEXT/IDE FILES =====")
+              for fname in sorted(names):
+                  if PurePosixPath(fname).suffix.lower() not in {".ide",".txt",".dat",".json"}:
+                      continue
+                  try: txt=z.read(fname).decode("utf-8-sig","replace").lower()
+                  except Exception: continue
+                  found=[n for n in dffs if n.lower() in txt]
+                  if found:
+                      print(f"{fname}: {found[:50]}")
+          PY
+
+      - name: Verify accessory DFF names against all model definition files
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile, struct
+          from pathlib import PurePosixPath
+          p = "cache-inspect/files.zip"
+          with zipfile.ZipFile(p) as z:
+              names = [x for x in z.namelist() if not x.endswith("/")]
+              archive = z.read("files/models/lr_accessories.img")
+              count = struct.unpack_from("<I", archive, 4)[0] if archive[:4] == b"VER2" else 0
+              dffs, txds, colls = [], [], []
+              for i in range(count):
+                  off = 8 + i*32
+                  if off+32 > len(archive): break
+                  name = archive[off+8:off+32].split(b"\x00", 1)[0].decode("ascii", "replace").strip()
+                  ext = PurePosixPath(name).suffix.lower()
+                  if ext == ".dff": dffs.append(name.lower())
+                  elif ext == ".txd": txds.append(name.lower())
+                  elif ext == ".col": colls.append(name.lower())
+              print(f"ACCESSORY IMG: entries={count} dff={len(dffs)} txd={len(txds)} col={len(colls)}")
+              print("DFF sample:", dffs[:80])
+              print("TXD sample:", txds[:40])
+              ide = [n for n in names if PurePosixPath(n).suffix.lower() == ".ide"]
+              data_text = [n for n in names if PurePosixPath(n).suffix.lower() in {".ide",".dat",".txt",".json"} and ("/data/" in n.lower() or "models/" in n.lower())]
+              print(f"IDE FILES FOUND: {len(ide)}")
+              for fname in sorted(ide):
+                  print("IDE:", fname)
+              print(f"MODEL / DATA DEFINITION FILES: {len(data_text)}")
+              for fname in sorted(data_text):
+                  if PurePosixPath(fname).suffix.lower() not in {".ide",".json"}: continue
+                  try: txt=z.read(fname).decode("utf-8-sig","replace")
+                  except Exception: continue
+                  lower=txt.lower()
+                  hits=[n for n in dffs if n in lower]
+                  if hits:
+                      print(f"MATCH {fname}: {hits[:60]}")
+                  if fname.lower().endswith(".json") and any(k in lower for k in ("modelid","model_id","accessor","object")):
+                      print(f"JSON {fname}: {txt[:5000]}")
+          PY
+
+      - name: Match accessory DFF basenames to IDE model IDs
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile, struct
+          from pathlib import PurePosixPath
+          with zipfile.ZipFile("cache-inspect/files.zip") as z:
+              names = [x for x in z.namelist() if not x.endswith("/")]
+              datafiles = [n for n in names if "/data/" in n.lower()]
+              print("===== ALL DATA FILES =====")
+              for n in sorted(datafiles):
+                  print(n)
+              archive = z.read("files/models/lr_accessories.img")
+              count = struct.unpack_from("<I", archive, 4)[0] if archive[:4] == b"VER2" else 0
+              dffs = []
+              for i in range(count):
+                  off = 8 + i*32
+                  if off+32 > len(archive): break
+                  name = archive[off+8:off+32].split(b"\x00",1)[0].decode("ascii","replace").strip()
+                  if name.lower().endswith(".dff"):
+                      dffs.append(name[:-4].lower())
+              idefiles = [n for n in names if PurePosixPath(n).suffix.lower() == ".ide"]
+              found = {}
+              for fname in sorted(idefiles):
+                  text = z.read(fname).decode("utf-8-sig","replace")
+                  for line_no,line in enumerate(text.splitlines(),1):
+                      low=line.lower()
+                      matches=[n for n in dffs if n in low]
+                      if matches:
+                          found.update({n:(fname,line_no,line.strip()) for n in matches})
+              print(f"===== DFF NAME MAPPING: {len(found)}/{len(set(dffs))} =====")
+              for n,(fname,line_no,line) in sorted(found.items()):
+                  print(f"{n}: {fname}:{line_no}: {line[:360]}")
+              missing=sorted(set(dffs)-set(found))
+              print(f"===== DFF WITHOUT IDE NAME MATCH: {len(missing)} =====")
+              print(missing[:250])
+              for fname in idefiles:
+                  if fname.lower().endswith("default.ide"):
+                      print("===== DEFAULT.IDE CONTENT =====")
+                      print(z.read(fname).decode("utf-8-sig","replace")[:20000])
+          PY
+
+      - name: Confirm accessory IDE load order and exact DFF-to-ID mapping
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile, struct
+          from pathlib import PurePosixPath
+          with zipfile.ZipFile("cache-inspect/files.zip") as z:
+              names=set(z.namelist())
+              for path in ["files/data/GTA.DAT","files/data/maps/LR13.ide"]:
+                  print(f"===== {path} =====")
+                  if path not in names:
+                      print("MISSING")
+                      continue
+                  text=z.read(path).decode("utf-8-sig","replace")
+                  print(text[:30000])
+              archive=z.read("files/models/lr_accessories.img")
+              count=struct.unpack_from("<I",archive,4)[0] if archive[:4]==b"VER2" else 0
+              dffs=set()
+              for i in range(count):
+                  off=8+i*32
+                  if off+32>len(archive): break
+                  name=archive[off+8:off+32].split(b"\x00",1)[0].decode("ascii","replace").strip()
+                  if name.lower().endswith(".dff"): dffs.add(name[:-4].lower())
+              ids={}
+              duplicates={}
+              for fname in sorted(n for n in names if PurePosixPath(n).suffix.lower()==".ide"):
+                  txt=z.read(fname).decode("utf-8-sig","replace")
+                  for line_no,line in enumerate(txt.splitlines(),1):
+                      line=line.split("#",1)[0].strip()
+                      if not line or "," not in line: continue
+                      fields=[x.strip() for x in line.split(",")]
+                      if len(fields)<3 or not fields[0].isdigit(): continue
+                      model_name=fields[1].lower()
+                      if model_name not in dffs: continue
+                      item=(int(fields[0]),fname,line_no,fields[2])
+                      if model_name in ids and ids[model_name][0]!=item[0]:
+                          duplicates.setdefault(model_name,[ids[model_name]]).append(item)
+                      else:
+                          ids[model_name]=item
+              print(f"===== EXACT DFF->IDE MODEL ID MATCH: {len(ids)}/{len(dffs)} =====")
+              for model,(mid,fname,line_no,txd) in sorted(ids.items()):
+                  if mid>=18000 or model in {"balaclava1","armyhelmet1","bandana1","capback1","medical_satchel1","medicalsatchel1"}:
+                      print(f"{model}: ID={mid} TXD={txd} {fname}:{line_no}")
+              missing=sorted(dffs-set(ids))
+              print("===== UNMAPPED DFF BASENAMES =====")
+              print(missing[:250])
+              print("===== DUPLICATE MODEL ID MAPPINGS =====")
+              for model,entries in duplicates.items(): print(model,entries)
+              gta=z.read("files/data/GTA.DAT").decode("utf-8-sig","replace").lower()
+              print("===== GTA.DAT REFERENCES TO ACCESSORY IDE =====")
+              print("\n".join(line for line in gta.splitlines() if ".ide" in line and any(k in line for k in ("lr13","lr","clothes","access"))))
+          PY
