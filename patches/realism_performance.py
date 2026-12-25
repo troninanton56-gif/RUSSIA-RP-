@@ -47,8 +47,8 @@ if "private final int particleCount;" not in snow_text:
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         for (int i = 0; i < COUNT; i++) {
             speed[i] = 18f + random.nextFloat() * 38f;
-            radius[i] = 1.2f + random.nextFloat() * 3.2f;
-            drift[i] = 7f + random.nextFloat() * 22f;
+            radius[i] = 1.1f + random.nextFloat() * 2.6f;
+            drift[i] = 5f + random.nextFloat() * 17f;
         }"""
     new_ctor = """        setClickable(false);
         setFocusable(false);
