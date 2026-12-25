@@ -197,52 +197,53 @@ jobs:
               addRpmMirrors(project.repositories)
           }
           GRADLE
-      - name: Build and verify Android client APK
+      - name: Build and validate Android client APK
         run: |
           set -euo pipefail
           gradle --no-daemon --init-script "$RUNNER_TEMP/russia-rp-maven-mirrors.init.gradle" -p "client-source/сурсы" assembleDebug
+
+          # Do not silently package a split, stale or unexpected APK.
+          APK_DIR="client-source/сурсы/app/build/outputs/apk/debug"
+          mapfile -d '' APK_FILES < <(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' -print0)
+          if [ "${#APK_FILES[@]}" -ne 1 ]; then
+            echo "Expected exactly one universal debug APK, found ${#APK_FILES[@]}"
+            printf '%s\\n' "${APK_FILES[@]}"
+            exit 1
+          fi
+          APK="${APK_FILES[0]}"
+
           for ABI in arm64-v8a armeabi-v7a; do
             NATIVE_LIB=$(find "client-source/сурсы/app/build/intermediates/cxx" -type f -path "*/obj/$ABI/libmultirium-client.so" -print -quit)
             test -n "$NATIVE_LIB"
           done
-          APK=$(find "client-source/сурсы/app/build/outputs/apk/debug" -maxdepth 1 -type f -name '*.apk' -print -quit)
-          test -n "$APK"
+
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           APKSIGNER=$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print -quit)
           ZIPALIGN=$(find "$SDK_ROOT/build-tools" -type f -name zipalign -print -quit)
           AAPT=$(find "$SDK_ROOT/build-tools" -type f -name aapt -print -quit)
           test -n "$APKSIGNER" && test -n "$ZIPALIGN" && test -n "$AAPT"
+
+          # assembleDebug already signs with the stable ~/.android/debug.keystore.
+          # Keep that single Gradle-produced signature; do not rewrite the APK a second time.
           unzip -t "$APK" >/dev/null
           "$ZIPALIGN" -c -p 4 "$APK"
-          # Re-sign with both legacy JAR/v1 and modern APK Signature Scheme v2.
-          # v1 is required by Android versions that predate APK Signature Scheme v2.
-          SIGNED_APK="${APK%.apk}-dual-signed.apk"
-          "$APKSIGNER" sign \
-            --ks "$HOME/.android/debug.keystore" \
-            --ks-key-alias androiddebugkey \
-            --ks-pass pass:android \
-            --key-pass pass:android \
-            --min-sdk-version 23 \
-            --v1-signing-enabled true \
-            --v2-signing-enabled true \
-            --v3-signing-enabled true \
-            --out "$SIGNED_APK" "$APK"
-          APK="$SIGNED_APK"
-          unzip -t "$APK" >/dev/null
-          "$ZIPALIGN" -c -p 4 "$APK"
-          # Verify from API 23 so the verifier checks the legacy v1 JAR signature too.
-          # This is a verification override only; it does not change the APK manifest minSdk.
-          VERIFY_OUTPUT=$("$APKSIGNER" verify --verbose --min-sdk-version 23 "$APK")
-          printf '%s\n' "$VERIFY_OUTPUT"
-          printf '%s\n' "$VERIFY_OUTPUT" | grep -F 'Verified using v1 scheme (JAR signing): true'
-          printf '%s\n' "$VERIFY_OUTPUT" | grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true'
-          "$AAPT" dump badging "$APK" | grep -F "package: name='com.axiom.mobile'"
+
+          VERIFY_OUTPUT=$("$APKSIGNER" verify --verbose --print-certs "$APK")
+          printf '%s\\n' "$VERIFY_OUTPUT"
+          printf '%s\\n' "$VERIFY_OUTPUT" | grep -F 'Verified using v1 scheme (JAR signing): true'
+          printf '%s\\n' "$VERIFY_OUTPUT" | grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true'
+
+          BADGING=$("$AAPT" dump badging "$APK")
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.axiom.mobile'"
+          printf '%s\\n' "$BADGING" | grep -E '^(sdkVersion|targetSdkVersion):'
+
           APK_CONTENTS=$(unzip -Z1 "$APK")
           echo "$APK_CONTENTS" | grep -Fx 'lib/arm64-v8a/libmultirium-client.so'
           echo "$APK_CONTENTS" | grep -Fx 'lib/armeabi-v7a/libmultirium-client.so'
+
           mkdir -p release
-          install -D "$APK" "release/RUSSIA RP.apk"
-          sha256sum "release/RUSSIA RP.apk" > "release/SHA256SUMS.txt"
+          install -D "$APK" "release/RUSSIA-RP.apk"
+          sha256sum "release/RUSSIA-RP.apk" > "release/SHA256SUMS.txt"
       - name: Publish APK as GitHub Release asset
         uses: softprops/action-gh-release@v2
         with:
@@ -250,7 +251,7 @@ jobs:
           name: Android client build ${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           files: |
-            release/RUSSIA RP.apk
+            release/RUSSIA-RP.apk
             release/SHA256SUMS.txt
           generate_release_notes: true
           make_latest: true
@@ -266,9 +267,9 @@ jobs:
           # This also works for private repositories, unlike an unauthenticated release URL.
           gh release download "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
-            --pattern 'RUSSIA.RP.apk' \
+            --pattern 'RUSSIA-RP.apk' \
             --dir "$DOWNLOAD_DIR"
-          DOWNLOADED_APK="$DOWNLOAD_DIR/RUSSIA.RP.apk"
+          DOWNLOADED_APK="$DOWNLOAD_DIR/RUSSIA-RP.apk"
           test -s "$DOWNLOADED_APK"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           APKSIGNER=$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print -quit)
@@ -277,7 +278,7 @@ jobs:
           ACTUAL_SHA="$(sha256sum "$DOWNLOADED_APK" | awk '{print $1}')"
           test -n "$EXPECTED_SHA"
           test "$ACTUAL_SHA" = "$EXPECTED_SHA"
-          test "$(stat -c%s "$DOWNLOADED_APK")" -eq "$(stat -c%s "release/RUSSIA RP.apk")"
+          test "$(stat -c%s "$DOWNLOADED_APK")" -eq "$(stat -c%s "release/RUSSIA-RP.apk")"
           unzip -t "$DOWNLOADED_APK" >/dev/null
           "$APKSIGNER" verify --verbose --min-sdk-version 23 "$DOWNLOADED_APK" | tee "$RUNNER_TEMP/published-apk-signature.txt"
           grep -F 'Verified using v1 scheme (JAR signing): true' "$RUNNER_TEMP/published-apk-signature.txt"
