@@ -124,20 +124,20 @@ jobs:
           cat > "$RUNNER_TEMP/russia-rp-maven-mirrors.init.gradle" <<'GRADLE'
           def addRpmMirrors = { repositories ->
               repositories.maven {
-                  name = "RpmAliyunGoogle"
-                  url = uri("https://maven.aliyun.com/repository/google")
+                  name = "RpmGoogleCentralMirror"
+                  url = uri("https://maven-central.storage-download.googleapis.com/maven2")
               }
               repositories.maven {
                   name = "RpmAliyunCentral"
                   url = uri("https://maven.aliyun.com/repository/central")
               }
               repositories.maven {
-                  name = "RpmGoogleCentralMirror"
-                  url = uri("https://maven-central.storage-download.googleapis.com/maven2")
-              }
-              repositories.maven {
                   name = "RpmHuaweiCentral"
                   url = uri("https://repo.huaweicloud.com/repository/maven")
+              }
+              repositories.maven {
+                  name = "RpmAliyunGoogle"
+                  url = uri("https://maven.aliyun.com/repository/google")
               }
           }
           gradle.settingsEvaluated { settings ->
