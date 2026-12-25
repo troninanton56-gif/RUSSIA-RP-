@@ -111,14 +111,17 @@ crowned_logo = """<vector xmlns:android="http://schemas.android.com/apk/res/andr
     android:height="128dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <path android:fillColor="#061326" android:pathData="M64,2 C98.2,2 126,29.8 126,64 C126,98.2 98.2,126 64,126 C29.8,126 2,98.2 2,64 C2,29.8 29.8,2 64,2 Z"/>
-    <path android:fillColor="#397DB7" android:pathData="M64,7 C95.4,7 121,32.6 121,64 C121,95.4 95.4,121 64,121 C32.6,121 7,95.4 7,64 C7,32.6 32.6,7 64,7 Z"/>
-    <path android:fillColor="#0C203B" android:pathData="M64,13 C92.1,13 115,35.9 115,64 C115,92.1 92.1,115 64,115 C35.9,115 13,92.1 13,64 C13,35.9 35.9,13 64,13 Z"/>
-    <path android:fillColor="#F4F8FC" android:pathData="M25,31 L32,13 L45,25 L57,7 L69,25 L82,13 L94,29 L103,19 L108,36 L96,43 L33,43 Z"/>
-    <path android:fillColor="#F7FBFF" android:pathData="M34,45 L69,45 C90,45 102,56 102,73 C102,87 93,97 78,101 L104,117 L78,117 L54,101 L52,101 L52,117 L34,117 Z M52,61 L52,84 L68,84 C78,84 84,80 84,72 C84,65 78,61 68,61 Z"/>
-    <path android:fillColor="#D93D4B" android:pathData="M27,122 L52,122 L52,126 L27,126 Z"/>
-    <path android:fillColor="#F5F7FA" android:pathData="M52,122 L77,122 L77,126 L52,126 Z"/>
-    <path android:fillColor="#3984CE" android:pathData="M77,122 L102,122 L102,126 L77,126 Z"/>
+    <path android:fillColor="#07172D" android:pathData="M64,3 C97.7,3 125,30.3 125,64 C125,97.7 97.7,125 64,125 C30.3,125 3,97.7 3,64 C3,30.3 30.3,3 64,3 Z"/>
+    <path android:fillColor="#1769C2" android:pathData="M64,8 C94.9,8 120,33.1 120,64 C120,94.9 94.9,120 64,120 C33.1,120 8,94.9 8,64 C8,33.1 33.1,8 64,8 Z"/>
+    <path android:fillColor="#0B1C35" android:pathData="M64,15 C91,15 113,37 113,64 C113,91 91,113 64,113 C37,113 15,91 15,64 C15,37 37,15 64,15 Z"/>
+    <path android:fillColor="#F4F8FF" android:pathData="M26,43 L35,27 L47,32 L55,20 L64,31 L73,20 L82,32 L94,27 L103,43 L94,53 L35,53 Z"/>
+    <path android:fillColor="#F4F8FF" android:pathData="M26,58 C26,43 42,35 57,42 L64,49 L71,42 C86,35 102,43 102,58 L98,79 L86,96 L72,105 L56,105 L42,96 L30,79 Z"/>
+    <path android:fillColor="#0B1C35" android:pathData="M43,64 C43,57 49,53 55,57 L60,65 L54,69 C49,69 46,68 43,64 Z M85,64 C85,57 79,53 73,57 L68,65 L74,69 C79,69 82,68 85,64 Z"/>
+    <path android:fillColor="#0B1C35" android:pathData="M48,82 C53,73 75,73 80,82 L73,91 L55,91 Z"/>
+    <path android:fillColor="#DCEBFF" android:pathData="M56,84 L64,80 L72,84 L64,91 Z"/>
+    <path android:fillColor="#D83C54" android:pathData="M28,112 L64,112 L64,119 L28,119 Z"/>
+    <path android:fillColor="#F5F7FB" android:pathData="M64,112 L100,112 L100,119 L64,119 Z"/>
+    <path android:fillColor="#3986D6" android:pathData="M100,112 L116,112 L116,119 L100,119 Z"/>
 </vector>
 """
 (drawable / "russia_rp_logo.xml").write_text(crowned_logo, encoding="utf-8")
