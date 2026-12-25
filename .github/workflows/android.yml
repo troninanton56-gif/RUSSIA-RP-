@@ -223,12 +223,24 @@ jobs:
           AAPT=$(find "$SDK_ROOT/build-tools" -type f -name aapt -print -quit)
           test -n "$APKSIGNER" && test -n "$ZIPALIGN" && test -n "$AAPT"
 
-          # assembleDebug already signs with the stable ~/.android/debug.keystore.
-          # Keep that single Gradle-produced signature; do not rewrite the APK a second time.
+          # Re-sign with the persistent CI key and explicitly enable both APK schemes.
+          # Gradle's default debug signer on this project emitted v2 only.
+          SIGNED_APK="${APK%.apk}-dual-signed.apk"
+          "$APKSIGNER" sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --min-sdk-version 23 \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$SIGNED_APK" "$APK"
+          APK="$SIGNED_APK"
+
           unzip -t "$APK" >/dev/null
           "$ZIPALIGN" -c -p 4 "$APK"
-
-          VERIFY_OUTPUT=$("$APKSIGNER" verify --verbose --print-certs "$APK")
+          VERIFY_OUTPUT=$("$APKSIGNER" verify --verbose --print-certs --min-sdk-version 23 "$APK")
           printf '%s\\n' "$VERIFY_OUTPUT"
           printf '%s\\n' "$VERIFY_OUTPUT" | grep -F 'Verified using v1 scheme (JAR signing): true'
           printf '%s\\n' "$VERIFY_OUTPUT" | grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true'
