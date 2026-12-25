@@ -118,10 +118,45 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
           keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
+      - name: Configure fallback Maven mirrors
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/russia-rp-maven-mirrors.init.gradle" <<'GRADLE'
+          def addRpmMirrors = { repositories ->
+              repositories.maven {
+                  name = "RpmAliyunGoogle"
+                  url = uri("https://maven.aliyun.com/repository/google")
+              }
+              repositories.maven {
+                  name = "RpmAliyunCentral"
+                  url = uri("https://maven.aliyun.com/repository/central")
+              }
+              repositories.maven {
+                  name = "RpmGoogleCentralMirror"
+                  url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+              }
+              repositories.maven {
+                  name = "RpmHuaweiCentral"
+                  url = uri("https://repo.huaweicloud.com/repository/maven")
+              }
+          }
+          gradle.settingsEvaluated { settings ->
+              addRpmMirrors(settings.pluginManagement.repositories)
+              try {
+                  addRpmMirrors(settings.dependencyResolutionManagement.repositories)
+              } catch (Exception ignored) {
+                  // Older Android projects may not declare dependencyResolutionManagement.
+              }
+          }
+          gradle.beforeProject { project ->
+              addRpmMirrors(project.buildscript.repositories)
+              addRpmMirrors(project.repositories)
+          }
+          GRADLE
       - name: Build and verify Android client APK
         run: |
           set -euo pipefail
-          gradle --no-daemon -p "client-source/сурсы" assembleDebug
+          gradle --no-daemon --init-script "$RUNNER_TEMP/russia-rp-maven-mirrors.init.gradle" -p "client-source/сурсы" assembleDebug
           for ABI in arm64-v8a armeabi-v7a; do
             NATIVE_LIB=$(find "client-source/сурсы/app/build/intermediates/cxx" -type f -path "*/obj/$ABI/libmultirium-client.so" -print -quit)
             test -n "$NATIVE_LIB"
