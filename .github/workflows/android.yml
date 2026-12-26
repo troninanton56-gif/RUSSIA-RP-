@@ -133,6 +133,31 @@ jobs:
         run: python3 patches/show_full_donate_catalog.py
       - name: Merge supplied donation, phone and vehicle-preview updates
         run: python3 patches/merge_android_patch.py
+      - name: Replace native game.cpp with uploaded source
+        run: |
+          set -euo pipefail
+          PROJECT="client-source/сурсы"
+          UPDATE_B64="$RUNNER_TEMP/russia-rp-game.cpp.gz.b64"
+          UPDATE_GZIP="$RUNNER_TEMP/russia-rp-game.cpp.gz"
+          UPDATE_SOURCE="$RUNNER_TEMP/russia-rp-game.cpp"
+          cat \
+            client-overrides/game.cpp.gz.b64.part1 \
+            client-overrides/game.cpp.gz.b64.part2 \
+            client-overrides/game.cpp.gz.b64.part3 \
+            > "$UPDATE_B64"
+          base64 --decode "$UPDATE_B64" > "$UPDATE_GZIP"
+          echo "2635ffc838ec86678e51fb4914cf94b007f9e7daf3242de87e12dfe9711fc561  $UPDATE_GZIP" | sha256sum --check -
+          gzip --decompress --stdout "$UPDATE_GZIP" > "$UPDATE_SOURCE"
+          echo "bab7a4f9f8524ee5dd219a7fc1aa3914fdcffbde6eae668f74f0daaf4ec1bf62  $UPDATE_SOURCE" | sha256sum --check -
+          mapfile -d '' GAME_FILES < <(find "$PROJECT/app/src/main/cpp/multirium" -type f -name game.cpp -print0)
+          if [ "\${#GAME_FILES[@]}" -ne 1 ]; then
+            echo "Expected exactly one native game.cpp under multirium, found \${#GAME_FILES[@]}"
+            printf '%s\n' "\${GAME_FILES[@]}"
+            exit 1
+          fi
+          install -m 0644 "$UPDATE_SOURCE" "\${GAME_FILES[0]}"
+          cmp -s "$UPDATE_SOURCE" "\${GAME_FILES[0]}"
+          echo "Replaced \${GAME_FILES[0]} with uploaded game.cpp."
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
