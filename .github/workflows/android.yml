@@ -125,6 +125,8 @@ jobs:
           test -s "$PROJECT/app/src/main/cpp/multirium/net/netrpc.cpp"
           test -s "$PROJECT/app/src/main/assets/axiom_car_names.tsv"
           echo "Installed all ${#FILES[@]} uploaded source files into the Android project."
+      - name: Repair ASTC-only cache detection and mip fallback
+        run: python3 patches/texture_cache_repair.py
       - name: Make vehicle and player radar markers gray
         run: python3 patches/gray_radar_markers.py
       - name: Expose full catalog entries without unlocking paid products
