@@ -30,13 +30,34 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 def patch_donate(path: Path) -> None:
     s = read(path)
-    s, count = re.subn(r'(CAR\[id\]\s*<=\s*)(611|645)', r'\g<1>2489', s)
-    if count:
-        print(f"Expanded DonateGui vehicle model bounds in {count} place(s).")
-    elif 'CAR[id]<=2489' not in s and 'CAR[id] <= 2489' not in s:
-        print("DonateGui has no legacy 611/645 vehicle bound; keeping its current catalog implementation.")
-    write(path, s)
+    # Catalog entries may contain previewModel while vehicleModel is omitted.
+    # Treat category 2 as a vehicle when previewModel is a GTA vehicle ID.
+    old_entry = 'if(CAR[id]>=400&&CAR[id]<=645){MODEL[id]=CAR[id];KIND[id]=1;}'
+    new_entry = ('if(CAR[id]>=400&&CAR[id]<=2489){MODEL[id]=CAR[id];KIND[id]=1;}'
+                 'else if(CAT[id]==2&&MODEL[id]>=400&&MODEL[id]<=2489){KIND[id]=1;}')
+    if old_entry in s:
+        s = s.replace(old_entry, new_entry, 1)
+        print("Added vehicle preview fallback for catalog entries with previewModel only.")
+    elif 'CAT[id]==2&&MODEL[id]>=400' not in s:
+        raise SystemExit("DonateGui vehicle catalog mapping anchor missing")
 
+    s = re.sub(r'(CAR\\[id\\]\\s*<=\\s*)(611|645)', r'\\g<1>2489', s)
+    s = s.replace(
+        'ImageView im=KIND[id]==1?ModelPreview.product(a,MODEL[id],1,0,false,true):ModelPreview.image(a,MODEL[id],KIND[id],res);',
+        'boolean vehiclePreview=KIND[id]==1||CAR[id]>0||(CAT[id]==2&&MODEL[id]>=400&&MODEL[id]<=2489);'
+        'ImageView im=vehiclePreview?ModelPreview.product(a,MODEL[id],1,0,false,true):ModelPreview.image(a,MODEL[id],KIND[id],res);'
+    )
+    s = s.replace('if(custom!=null&&KIND[id]!=1)im.setImageBitmap(custom);',
+                  'if(custom!=null&&!vehiclePreview)im.setImageBitmap(custom);')
+    s = s.replace('dp(KIND[id]==1?4:12)', 'dp(vehiclePreview?4:12)')
+    s = s.replace(
+        'ImageView im=KIND[id]==1?ModelPreview.product(a,MODEL[id],1,0,true,true):ModelPreview.rotatable(a,MODEL[id],KIND[id],iconRes(id));',
+        'boolean vehiclePreview=KIND[id]==1||CAR[id]>0||(CAT[id]==2&&MODEL[id]>=400&&MODEL[id]<=2489);'
+        'ImageView im=vehiclePreview?ModelPreview.product(a,MODEL[id],1,0,true,true):ModelPreview.rotatable(a,MODEL[id],KIND[id],iconRes(id));'
+    )
+    s = s.replace('if(custom!=null&&KIND[id]!=1)im.setImageBitmap(custom);',
+                  'if(custom!=null&&!vehiclePreview)im.setImageBitmap(custom);')
+    write(path, s)
 
 def patch_model_preview(path: Path) -> None:
     s = read(path)
