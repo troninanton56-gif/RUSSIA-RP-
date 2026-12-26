@@ -222,10 +222,7 @@ public class DownloadFilesFragment extends Fragment {
         }
 
         File zip = new File(root, "russia-rp-files.zip");
-        if (zip.exists() && !zip.delete()) {
-            fail("Не удалось удалить незавершённую загрузку кеша");
-            return;
-        }
+        // Keep a partial download so FileDownloader can reuse its saved task state.
         binding.loadingText.setText("Подготовка загрузки кеша RUSSIA RP…");
         FileDownloader.getImpl().create(URL)
             .setPath(zip.getAbsolutePath())
@@ -339,6 +336,9 @@ public class DownloadFilesFragment extends Fragment {
                 });
             } catch (Exception e) {
                 deleteTree(staging);
+                // The download completed but failed archive/installation validation.
+                // Discard it so the next attempt cannot mistake the bad ZIP for a complete one.
+                if (zip.isFile()) zip.delete();
                 if (getActivity() != null) getActivity().runOnUiThread(() -> fail("Не удалось установить кеш: " + e.getMessage()));
             }
         }, "russia-rp-cache-install").start();
