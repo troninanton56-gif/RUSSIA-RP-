@@ -30,37 +30,12 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 def patch_donate(path: Path) -> None:
     s = read(path)
-    s = replace_once(
-        s,
-        "private final boolean[] REF=new boolean[CAP],VISIBLE=new boolean[CAP];",
-        "private final boolean[] REF=new boolean[CAP],VISIBLE=new boolean[CAP]; private final int[] TREASURE=new int[CAP];",
-        "DonateGui treasure field",
-    )
-    if "Arrays.fill(TREASURE,0);" not in s:
-        s = replace_once(s, "Arrays.fill(MODEL,0);", "Arrays.fill(MODEL,0);Arrays.fill(TREASURE,0);", "DonateGui treasure reset")
-    s = replace_once(
-        s,
-        'KIND[id]=e.optInt("previewKind",2);',
-        'KIND[id]=e.optInt("previewKind",2);TREASURE[id]=e.optInt("treasureTier");',
-        "DonateGui treasure catalog field",
-    )
-    s = re.sub(r"CAR\[id\]\s*<=\s*(?:611|645)", "CAR[id]<=2489", s)
-    s = replace_once(
-        s,
-        'button(price(id)>0?"КУПИТЬ":"НЕДОСТУПНО"',
-        'button(price(id)>0?(TREASURE[id]>0?"ОТКРЫТЬ":"КУПИТЬ"):"НЕДОСТУПНО"',
-        "DonateGui treasure button",
-    )
-    old_info = 'D[id]+"\\nСтоимость: "+(price(id)>0?price(id):OBS[id])+" LC\\n"+(price(id)<=0?"Покупка отключена.":CAR[id]>0?"Поступит в личный автопарк.":"Поступит в инвентарь.")'
-    new_info = 'D[id]+"\\nСтоимость: "+(price(id)>0?price(id):OBS[id])+" LC\\n"+(TREASURE[id]>0?"Награда выбирается случайно из подключённых предметов и машин. Перед открытием проверьте свободное место в инвентаре и автопарке.":(price(id)<=0?"Покупка отключена.":CAR[id]>0?"Поступит в личный автопарк.":"Поступит в инвентарь."))'
-    s = replace_once(s, old_info, new_info, "DonateGui treasure description")
-    lines = s.splitlines()
-    purchase_idx = next((i for i, line in enumerate(lines) if "private void purchase(int id)" in line), None)
-    if purchase_idx is None:
-        raise SystemExit("DonateGui purchase method is missing")
-    if "TREASURE[id]>0" not in lines[purchase_idx]:
-        lines[purchase_idx] = ' private void purchase(int id){int cost=price(id);if(cost<=0){info("Товар недоступен","Для этой записи ещё не назначена цена или не подключена игровая модель. LIVE COIN не списываются.");return;}if(lc<cost){info("Недостаточно LIVE COIN","Стоимость: "+cost+" LC\\nВаш баланс: "+lc+" LC\\nНе хватает: "+(cost-lc)+" LC");return;}String description=TREASURE[id]>0?"Будет случайно выдан один предмет или автомобиль из подключённых наград. Нужно место в инвентаре или автопарке.":(CAR[id]>0?"Автомобиль поступит в автопарк (/car).":"Предмет поступит в инвентарь (/inv).");confirm(TREASURE[id]>0?"Открытие сокровищницы":"Подтверждение покупки",N[id]+"\\nСтоимость: "+cost+" LC\\n"+description,TREASURE[id]>0?"Открыть":"Купить",()->{select(0);send(1,id);});}'
-    write(path, "\n".join(lines) + "\n")
+    s, count = re.subn(r'(CAR\[id\]\s*<=\s*)(611|645)', r'\g<1>2489', s)
+    if count:
+        print(f"Expanded DonateGui vehicle model bounds in {count} place(s).")
+    elif 'CAR[id]<=2489' not in s and 'CAR[id] <= 2489' not in s:
+        print("DonateGui has no legacy 611/645 vehicle bound; keeping its current catalog implementation.")
+    write(path, s)
 
 
 def patch_model_preview(path: Path) -> None:
