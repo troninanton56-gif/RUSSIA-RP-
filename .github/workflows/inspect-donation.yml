@@ -23,3 +23,34 @@ jobs:
           find "$root" -type f \( -iname '*donat*' -o -iname '*donation*' -o -iname '*shop*' -o -iname '*store*' -o -iname '*purchase*' \) -print | sort
           echo "===== DONATION REFERENCES ====="
           grep -RniE 'donat|donation|shop|store|purchase' "$root/java" "$root/res" 2>/dev/null | head -n 1200 || true
+          echo "===== WALLET RPC DEFINITIONS AND CALL SITES ====="
+          grep -RniE 'AddToLocalMoney|ResetLocalMoney|GetLocalMoney|RPC_ScrSetPlayerMoney|SetPlayerMoney|add_to_player_money|get_player_money|PLAYER_MONEY|PlayerMoney' "$root/cpp" --include='*.cpp' --include='*.h' | head -n 500 || true
+          echo "===== MONEY RPC CONTEXT ====="
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path("source/сурсы/app/src/main/cpp")
+          pattern = re.compile(r'AddToLocalMoney|ResetLocalMoney|GetLocalMoney|RPC_ScrSetPlayerMoney|SetPlayerMoney|add_to_player_money|get_player_money|PLAYER_MONEY|PlayerMoney', re.I)
+          count = 0
+          for path in root.rglob("*"):
+              if not path.is_file() or path.suffix not in (".cpp", ".h"):
+                  continue
+              try:
+                  lines = path.read_text(errors="ignore").splitlines()
+              except OSError:
+                  continue
+              hits = [i for i, line in enumerate(lines) if pattern.search(line)]
+              if not hits:
+                  continue
+              print(f"\\n===== {path} =====")
+              shown = set()
+              for i in hits:
+                  for j in range(max(0, i-8), min(len(lines), i+13)):
+                      if j not in shown:
+                          print(f"{j+1}: {lines[j]}")
+                          shown.add(j)
+                  print("---")
+                  count += 1
+                  if count >= 120:
+                      raise SystemExit(0)
+          PY
