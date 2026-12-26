@@ -39,7 +39,25 @@ def patch_donate(path: Path) -> None:
         s = s.replace(old_entry, new_entry, 1)
         print("Added vehicle preview fallback for catalog entries with previewModel only.")
     elif 'CAT[id]==2&&MODEL[id]>=400' not in s:
-        raise SystemExit("DonateGui vehicle catalog mapping anchor missing")
+        # The packed client update has several DonateGui.java revisions. Do not
+        # depend on one exact minified line or one hard-coded vehicle ID limit.
+        # Anchor to the parsed previewKind assignment, which is part of the
+        # catalog entry contract, then add the vehicle fallback immediately
+        # after it.
+        preview_kind = re.compile(
+            r'(KIND\\s*\\[\\s*id\\s*\\]\\s*=\\s*e\\.optInt\\(\\s*"previewKind"\\s*,\\s*2\\s*\\)\\s*;)'
+        )
+        match = preview_kind.search(s)
+        if not match:
+            raise SystemExit(
+                "DonateGui catalog parser changed: could not locate previewKind assignment"
+            )
+        fallback = (
+            'if(CAR[id]>=400&&CAR[id]<=2489){MODEL[id]=CAR[id];KIND[id]=1;}'
+            'else if(CAT[id]==2&&MODEL[id]>=400&&MODEL[id]<=2489){KIND[id]=1;}'
+        )
+        s = s[:match.end()] + fallback + s[match.end():]
+        print("Inserted vehicle preview fallback after DonateGui previewKind parsing.")
 
     s = re.sub(r'(CAR\\[id\\]\\s*<=\\s*)(611|645)', r'\\g<1>2489', s)
     s = s.replace(
