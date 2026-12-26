@@ -1,0 +1,175 @@
+from pathlib import Path
+
+ROOT = Path("client-source/сурсы/app/src/main")
+CPP = ROOT / "cpp/multirium/game/core"
+JAVA = ROOT / "java/com/multirium/mobile/launcher/Utils.kt"
+
+
+def replace_once(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    count = text.count(old)
+    if count != 1:
+        raise SystemExit(f"{path}: expected one target, found {count}")
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
+# ASTC-only packages use Textures/archives.dat; the optional IMG list is separate.
+replace_once(
+    CPP / "CachePaths.h",
+    "bool NewCache(const char* root);\n",
+    "bool HasImageList(const char* root);\nbool NewCache(const char* root);\n",
+)
+replace_once(
+    CPP / "CachePaths.cpp",
+    'bool NewCache(const char* root) { return root && !Resolve(root,"models/imglist.dat").empty(); }\n',
+    'bool HasImageList(const char* root) { return root && !Resolve(root,"models/imglist.dat").empty(); }\n'
+    'bool NewCache(const char* root) {\n'
+    '    return root && (HasImageList(root) || !Resolve(root,"Textures/archives.dat").empty());\n'
+    '}\n',
+)
+
+# An ASTC-only cache is valid without a legacy IMG manifest. Still validate that
+# manifest when present, then require a fully readable ASTC catalog.
+game = CPP / "game.cpp"
+old_game = """    if (newResourceCache) {
+        const auto catalog = CachePaths::ReadImages(g_pszStorage, TOTAL_IMG_ARCHIVES, sizeof(CStreaming::ms_files[0].m_szName));
+        Log("[CACHE] new cache manifest detected; native IMG capacity=%u", TOTAL_IMG_ARCHIVES);
+        TextureDatabaseRuntime::InspectAstcArchives(g_pszStorage);
+        if (!catalog.error.empty()) {
+            Log("[WORLD] resource preflight rejected: %s", catalog.error.c_str());
+            return false;
+        }
+        Log("[IMG] preflight accepted %zu paths", catalog.paths.size());
+        Log("[ASTCARC] V3 index and diagnostic RGBA provider available");
+    } else Log("[CACHE] legacy resource mode");
+"""
+new_game = """    if (newResourceCache) {
+        Log("[CACHE] ASTC resource cache detected");
+        if (CachePaths::HasImageList(g_pszStorage)) {
+            const auto images = CachePaths::ReadImages(g_pszStorage, TOTAL_IMG_ARCHIVES, sizeof(CStreaming::ms_files[0].m_szName));
+            if (!images.error.empty()) {
+                Log("[WORLD] IMG resource preflight rejected: %s", images.error.c_str());
+                return false;
+            }
+            Log("[IMG] preflight accepted %zu paths", images.paths.size());
+        } else {
+            Log("[IMG] no models/imglist.dat; continuing with ASTC-only cache");
+        }
+        if (!TextureDatabaseRuntime::InspectAstcArchives(g_pszStorage)) {
+            Log("[WORLD] ASTC cache preflight failed; refusing incomplete texture cache");
+            return false;
+        }
+        Log("[ASTCARC] V3 archive catalog validated");
+    } else Log("[CACHE] legacy resource mode");
+"""
+replace_once(game, old_game, new_game)
+
+# Don't reject an ASTC-only cache just because its optional legacy IMG list is absent.
+stream = CPP / "Streaming.cpp"
+old_stream = """    if (CachePaths::NewCache(g_pszStorage)) {
+        const auto list = CachePaths::ReadImages(g_pszStorage, TOTAL_IMG_ARCHIVES, sizeof(ms_files[0].m_szName));
+"""
+new_stream = """    if (CachePaths::NewCache(g_pszStorage)) {
+        if (!CachePaths::HasImageList(g_pszStorage)) {
+            readAheadReady=true;
+            Log("[STREAMING] ASTC-only cache; no IMG descriptors required");
+            return;
+        }
+        const auto list = CachePaths::ReadImages(g_pszStorage, TOTAL_IMG_ARCHIVES, sizeof(ms_files[0].m_szName));
+"""
+replace_once(stream, old_stream, new_stream)
+
+# Propagate archive-manifest/index failure to game startup rather than silently
+# continuing in strict ASTC mode with an empty catalog.
+runtime_h = CPP / "textures/TextureDatabaseRuntime.h"
+replace_once(
+    runtime_h,
+    "static void InspectAstcArchives(const char* root);",
+    "static bool InspectAstcArchives(const char* root);",
+)
+runtime_cpp = CPP / "textures/TextureDatabaseRuntime.cpp"
+old_runtime = """void TextureDatabaseRuntime::InspectAstcArchives(const char* root) {
+    if (!root || !*root) return;
+    // Enable strict routing even if the manifest fails: never fall back to absent legacy DBs.
+    g_astcCatalog=AstcArchive::ReadCatalog(root);
+    std::error_code detailError;
+    g_astcProvider.Start(std::filesystem::exists(std::filesystem::path(root)/"SAMP/astc_quality_log",detailError));
+    std::error_code astcOptOutError;
+    if(std::filesystem::exists(std::filesystem::path(root)/"SAMP/astc_rgba_fallback",astcOptOutError)){
+        AstcNative::enabled.store(false);Log("[ASTCARC][GPU] disabled by SAMP/astc_rgba_fallback; V108.15 path selected");
+    }
+    g_newTextureMode.store(true,std::memory_order_release);
+    Log("[TEXTURE][DB] strict ASTCARC lookup enabled; legacy DB names bypassed; null DB registrations blocked");
+    if(!g_astcCatalog.error.empty()) {Log("[ASTCARC] manifest rejected: %s",g_astcCatalog.error.c_str());return;}
+    Log("[ASTCARC] V108.36 bounded archive read-ahead, split RGBA budgets and queue diagnostics; near-detail prefetch; batched mip reads; native ASTC queue=%s; source mip0 preferred; adaptive compressed general cap + 4MiB radar + 20MiB sky; bounded RGBA fallback; animated frame0",AstcNative::enabled.load()?"enabled":"unavailable");
+    Log("[ASTCARC] manifest indexed archives=%zu entries=%zu animated=%zu unique=%zu duplicates=%zu (last manifest entry wins); ASTC/RGBA hybrid provider",g_astcCatalog.archives,g_astcCatalog.entries,g_astcCatalog.animated,g_astcCatalog.textures.size(),g_astcCatalog.duplicates);
+}
+"""
+new_runtime = """bool TextureDatabaseRuntime::InspectAstcArchives(const char* root) {
+    if (!root || !*root) {
+        Log("[ASTCARC] invalid cache root");
+        return false;
+    }
+    g_astcCatalog=AstcArchive::ReadCatalog(root);
+    if(!g_astcCatalog.error.empty()) {
+        g_newTextureMode.store(false,std::memory_order_release);
+        Log("[ASTCARC] manifest rejected: %s",g_astcCatalog.error.c_str());
+        return false;
+    }
+    std::error_code detailError;
+    g_astcProvider.Start(std::filesystem::exists(std::filesystem::path(root)/"SAMP/astc_quality_log",detailError));
+    std::error_code astcOptOutError;
+    if(std::filesystem::exists(std::filesystem::path(root)/"SAMP/astc_rgba_fallback",astcOptOutError)){
+        AstcNative::enabled.store(false);Log("[ASTCARC][GPU] disabled by SAMP/astc_rgba_fallback; V108.15 path selected");
+    }
+    g_newTextureMode.store(true,std::memory_order_release);
+    Log("[TEXTURE][DB] strict ASTCARC lookup enabled; legacy DB names bypassed; null DB registrations blocked");
+    Log("[ASTCARC] V108.36 bounded archive read-ahead, split RGBA budgets and queue diagnostics; near-detail prefetch; batched mip reads; native ASTC queue=%s; adaptive compressed general cap + radar + sky; bounded RGBA fallback; animated frame0",AstcNative::enabled.load()?"enabled":"unavailable");
+    Log("[ASTCARC] manifest indexed archives=%zu entries=%zu animated=%zu unique=%zu duplicates=%zu (last manifest entry wins); ASTC/RGBA hybrid provider",g_astcCatalog.archives,g_astcCatalog.entries,g_astcCatalog.animated,g_astcCatalog.textures.size(),g_astcCatalog.duplicates);
+    return true;
+}
+"""
+replace_once(runtime_cpp, old_runtime, new_runtime)
+
+# The launcher must use the same ASTC/IMG cache-mode decision as native code.
+replace_once(
+    JAVA,
+    """    fun hasNewCache(root: File?): Boolean {
+        if (root == null) return false
+        val models = child(root, "models") ?: return false
+        return models.isDirectory && child(models, "imglist.dat")?.isFile == true
+    }
+""",
+    """    fun hasNewCache(root: File?): Boolean {
+        if (root == null) return false
+        val models = child(root, "models")
+        val hasImages = models?.isDirectory == true && child(models, "imglist.dat")?.isFile == true
+        val textures = child(root, "Textures")
+        val hasAstc = textures?.isDirectory == true && child(textures, "archives.dat")?.isFile == true
+        return hasImages || hasAstc
+    }
+""",
+)
+
+# If a non-world texture does not fit at its largest stored mip, retry smaller
+# stored mips before declaring it unavailable. Full resolution is still chosen
+# first whenever its allocation fits the existing memory budget.
+budget = CPP / "textures/AstcBudgetPolicy.h"
+replace_once(
+    budget,
+    "if((!world&&!sky)||std::max(w,h)<=32||level==maxLevel) return {level,w,h,bytes,fits};",
+    "if(std::max(w,h)<=32||level==maxLevel) return {level,w,h,bytes,fits};",
+)
+replace_once(
+    budget,
+    "if((!world&&!sky)||level==maxLevel||std::max(w,h)<=32)return {level,w,h,size,fits};",
+    "if(level==maxLevel||std::max(w,h)<=32)return {level,w,h,size,fits};",
+)
+native_plan = CPP / "textures/AstcNativePlan.h"
+replace_once(
+    native_plan,
+    "if(sky||!AstcBudget::IsWorld(path))break;",
+    "if(sky)break;",
+)
+
+print("Repaired ASTC-only cache detection, archive preflight, and mip fallback under memory pressure.")
