@@ -16,11 +16,17 @@ import com.liulishuo.filedownloader.FileDownloadSampleListener;
 import com.liulishuo.filedownloader.FileDownloader;
 
 import java.io.BufferedInputStream;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.security.MessageDigest;
 import java.util.Locale;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -80,7 +86,108 @@ public class DownloadFilesFragment extends Fragment {
             File file = new File(root, relative);
             if (!file.isFile() || file.length() == 0L) return false;
         }
-        return true;
+        return hasCompleteAstcCatalog(root);
+    }
+
+    private static long u32le(byte[] b, int offset) {
+        return ((long)b[offset] & 0xffL)
+            | (((long)b[offset + 1] & 0xffL) << 8)
+            | (((long)b[offset + 2] & 0xffL) << 16)
+            | (((long)b[offset + 3] & 0xffL) << 24);
+    }
+
+    private static int u16le(byte[] b, int offset) {
+        return (b[offset] & 0xff) | ((b[offset + 1] & 0xff) << 8);
+    }
+
+    // Validate every entry listed by the actual ASTC manifest, not just a
+    // hard-coded subset of files. This mirrors AstcArchive::ReadIndex V3.
+    private boolean hasCompleteAstcCatalog(File root) {
+        File manifest = new File(new File(root, "Textures"), "archives.dat");
+        if (!manifest.isFile() || manifest.length() <= 0L || manifest.length() > 1024L * 1024L) return false;
+        String rootPath;
+        try { rootPath = root.getCanonicalPath() + File.separator; }
+        catch (Exception e) { return false; }
+        HashSet<String> seen = new HashSet<>();
+        int archiveCount = 0;
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(new FileInputStream(manifest), "UTF-8"))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                line = line.trim();
+                if (line.isEmpty() || line.startsWith("#") || line.startsWith(";") || line.startsWith("//")) continue;
+                if (line.length() > 4096) return false;
+                if (line.startsWith("\uFEFF")) line = line.substring(1).trim();
+                if (line.length() > 4 && line.regionMatches(true, 0, "IMG", 0, 3)
+                        && (line.charAt(3) == ' ' || line.charAt(3) == '\t')) line = line.substring(4).trim();
+                if (line.length() >= 2 && line.charAt(0) == '"' && line.charAt(line.length() - 1) == '"')
+                    line = line.substring(1, line.length() - 1);
+                line = line.replace('\\', '/');
+                if (line.isEmpty() || line.startsWith("/") || line.contains(":")) return false;
+                String[] parts = line.split("/");
+                for (String part : parts) if (part.equals("..") || part.isEmpty()) return false;
+                if (!line.toLowerCase(Locale.US).endsWith(".astc_arc")) return false;
+                if (!seen.add(line.toLowerCase(Locale.US)) || ++archiveCount > 128) return false;
+                File archive = new File(root, line);
+                if (!archive.getCanonicalPath().startsWith(rootPath) || !validateAstcArchive(archive)) return false;
+            }
+        } catch (Exception e) {
+            return false;
+        }
+        return archiveCount > 0;
+    }
+
+    private boolean validateAstcArchive(File archive) {
+        if (!archive.isFile() || archive.length() < 16L) return false;
+        try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(archive, "r")) {
+            byte[] header = new byte[16];
+            file.readFully(header);
+            byte[] signature = new byte[] {'A','S','T','C','A','R','C',0};
+            if (!Arrays.equals(Arrays.copyOfRange(header, 0, 8), signature) || u32le(header, 8) != 3L)
+                return false;
+            long count = u32le(header, 12);
+            long indexEnd = 16L + 52L * count;
+            if (count == 0L || count > 1_000_000L || indexEnd > archive.length()) return false;
+            ArrayList<long[]> ranges = new ArrayList<>((int)count);
+            byte[] row = new byte[52];
+            for (int i = 0; i < (int)count; i++) {
+                file.readFully(row);
+                int nameLength = 0;
+                while (nameLength < 32 && row[nameLength] != 0) nameLength++;
+                if (nameLength == 0) return false;
+                long offset = u32le(row, 32);
+                long size = u32le(row, 36);
+                int width = u16le(row, 40);
+                int height = u16le(row, 42);
+                int blockX = row[44] & 0xff;
+                int blockY = row[45] & 0xff;
+                int mipCount = row[46] & 0xff;
+                boolean animated = (row[47] & 1) != 0;
+                int frames = u16le(row, 48);
+                if (width == 0 || height == 0 || blockX != blockY
+                        || (blockX != 8 && blockX != 10 && blockX != 12)
+                        || mipCount > 16 || frames == 0 || (!animated && frames != 1)) return false;
+                long expected = 0L;
+                int levels = animated ? 1 : Math.max(1, mipCount);
+                for (int level = 0; level < levels; level++) {
+                    long w = Math.max(1, width >> level);
+                    long h = Math.max(1, height >> level);
+                    long levelBytes = ((w + blockX - 1) / blockX)
+                        * ((h + blockY - 1) / blockY) * 16L;
+                    expected += levelBytes;
+                }
+                if (animated) expected = frames * (2L + expected);
+                long end = offset + size;
+                if (size == 0L || expected != size || offset < indexEnd || end > archive.length()) return false;
+                ranges.add(new long[] {offset, end});
+            }
+            Collections.sort(ranges, (a, b) -> Long.compare(a[0], b[0]));
+            for (int i = 1; i < ranges.size(); i++)
+                if (ranges.get(i)[0] < ranges.get(i - 1)[1]) return false;
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private boolean installed(File root) {
@@ -115,6 +222,10 @@ public class DownloadFilesFragment extends Fragment {
         }
 
         File zip = new File(root, "russia-rp-files.zip");
+        if (zip.exists() && !zip.delete()) {
+            fail("Не удалось удалить незавершённую загрузку кеша");
+            return;
+        }
         binding.loadingText.setText("Подготовка загрузки кеша RUSSIA RP…");
         FileDownloader.getImpl().create(URL)
             .setPath(zip.getAbsolutePath())
@@ -212,7 +323,7 @@ public class DownloadFilesFragment extends Fragment {
                 }
                 File marker = new File(root, ".russia-rp-cache.sha256");
                 try (FileOutputStream out = new FileOutputStream(marker)) {
-                    out.write(CACHE_ID.getBytes("UTF-8"));
+                    out.write(sha256(zip).getBytes("US-ASCII"));
                 }
                 deleteTree(backup);
                 deleteTree(staging);
