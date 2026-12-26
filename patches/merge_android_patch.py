@@ -45,7 +45,7 @@ def patch_donate(path: Path) -> None:
         # catalog entry contract, then add the vehicle fallback immediately
         # after it.
         preview_kind = re.compile(
-            r'(KIND\\s*\\[\\s*id\\s*\\]\\s*=\\s*e\\.optInt\\(\\s*"previewKind"\\s*,\\s*2\\s*\\)\\s*;)'
+            r'(KIND\s*\[\s*id\s*\]\s*=\s*e\.optInt\(\s*"previewKind"\s*,\s*2\s*\)\s*;)'
         )
         match = preview_kind.search(s)
         if not match:
