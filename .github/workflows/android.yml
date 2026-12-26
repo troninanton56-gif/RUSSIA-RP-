@@ -131,6 +131,8 @@ jobs:
         run: python3 patches/gray_radar_markers.py
       - name: Expose full catalog entries without unlocking paid products
         run: python3 patches/show_full_donate_catalog.py
+      - name: Merge supplied donation, phone and vehicle-preview updates
+        run: python3 patches/merge_android_patch.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
