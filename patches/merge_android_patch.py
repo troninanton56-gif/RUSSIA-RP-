@@ -68,11 +68,29 @@ def patch_model_preview(path: Path) -> None:
     s, guard_count = re.subn(r'axiom_preview_guard_v\d+', 'axiom_preview_guard_v10849', s, count=1)
     if guard_count != 1 and 'axiom_preview_guard_v10849' not in s:
         raise SystemExit("ModelPreview guard preference key was not found")
-    s = re.sub(r'(prev\s*>=\s*400\s*&&\s*prev\s*<=\s*)(611|645)', r'\g<1>2489', s)
-    s = re.sub(r'(for\s*\(int\s+m\s*=\s*400;\s*m\s*<=\s*)(611|645)', r'\g<1>2489', s)
-    s = re.sub(r'(model\s*>\s*)(611|645)', r'\g<1>2489', s)
-    if 'model>2489' not in s and 'model > 2489' not in s:
-        raise SystemExit("ModelPreview vehicle model upper bound was not updated")
+
+    changed = False
+    relevant = []
+    output = []
+    for line in s.splitlines():
+        is_preview_guard = any(token in line.lower() for token in (
+            "model", "vehicle", "pending_vehicle", "quarantined", "kind==1", "kind == 1"
+        ))
+        if is_preview_guard:
+            updated = re.sub(r'\b(?:611|645)\b', '2489', line)
+            if updated != line:
+                changed = True
+            line = updated
+            relevant.append(line)
+        output.append(line)
+    s = "\n".join(output) + "\n"
+    leftovers = [line for line in relevant if re.search(r'\b(?:611|645)\b', line)]
+    if leftovers:
+        raise SystemExit("ModelPreview still contains a legacy vehicle limit: " + " | ".join(leftovers[:3]))
+    if changed:
+        print("Expanded ModelPreview vehicle limits from 611/645 to 2489.")
+    else:
+        print("ModelPreview has no legacy 611/645 vehicle limit; preserving its existing range.")
     write(path, s)
 
 
