@@ -40,26 +40,13 @@ public class DownloadFilesFragment extends Fragment {
 
     private void configureWinterProgressBar() {
         if (binding == null) return;
-        android.graphics.drawable.GradientDrawable track =
-            new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[] { 0xff10263f, 0xff1d4264, 0xff10263f });
-        track.setCornerRadius(32f);
-        android.graphics.drawable.GradientDrawable fill =
-            new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[] { 0xffb9e8ff, 0xfff4fbff, 0xff77bce8 });
-        fill.setCornerRadius(32f);
-        android.graphics.drawable.ClipDrawable clipped =
-            new android.graphics.drawable.ClipDrawable(fill, android.view.Gravity.LEFT,
-                android.graphics.drawable.ClipDrawable.HORIZONTAL);
-        android.graphics.drawable.LayerDrawable layers =
-            new android.graphics.drawable.LayerDrawable(
-                new android.graphics.drawable.Drawable[] { track, clipped });
-        layers.setId(0, android.R.id.background);
-        layers.setId(1, android.R.id.progress);
-        binding.progressBar.setProgressDrawable(layers);
-        binding.progressBar.setMax(100);
+
+        // RoundCornerProgressBar draws its own rounded track and fill.
+        // Use its public color setters instead of ProgressBar.setProgressDrawable(),
+        // which this custom view does not implement.
+        binding.progressBar.setProgressBackgroundColor(0xff10263f);
+        binding.progressBar.setProgressColor(0xffa8e2ff);
+        binding.progressBar.setMax(100f);
     }
 
     private boolean hasRequiredContent(File root) {
