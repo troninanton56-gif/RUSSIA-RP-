@@ -155,21 +155,38 @@ replace_once(
 # stored mips before declaring it unavailable. Full resolution is still chosen
 # first whenever its allocation fits the existing memory budget.
 budget = CPP / "textures/AstcBudgetPolicy.h"
-replace_once(
-    budget,
-    "if((!world&&!sky)||std::max(w,h)<=32||level==maxLevel) return {level,w,h,bytes,fits};",
-    "if(std::max(w,h)<=32||level==maxLevel) return {level,w,h,bytes,fits};",
+import re
+budget_text = budget.read_text(encoding="utf-8")
+# Drop only the early-exit test for non-world textures. This lets cars, skins,
+# accessories and UI textures retry their smaller embedded mips if memory is tight.
+budget_text, budget_changes = re.subn(
+    r"\(\s*!\s*world\s*&&\s*!\s*sky\s*\)\s*\|\|\s*",
+    "",
+    budget_text,
 )
-replace_once(
-    budget,
-    "if((!world&&!sky)||level==maxLevel||std::max(w,h)<=32)return {level,w,h,size,fits};",
-    "if(level==maxLevel||std::max(w,h)<=32)return {level,w,h,size,fits};",
-)
+if budget_changes != 2:
+    relevant = [line.strip() for line in budget_text.splitlines()
+                if "world" in line.lower() or "sky" in line.lower() or "maxLevel" in line]
+    raise SystemExit(
+        f"{budget}: expected two non-world mip early exits, changed {budget_changes}; "
+        f"relevant source lines: {relevant[:30]}"
+    )
+budget.write_text(budget_text, encoding="utf-8")
+
 native_plan = CPP / "textures/AstcNativePlan.h"
-replace_once(
-    native_plan,
-    "if(sky||!AstcBudget::IsWorld(path))break;",
+native_text = native_plan.read_text(encoding="utf-8")
+native_text, native_changes = re.subn(
+    r"if\s*\(\s*sky\s*\|\|\s*!\s*AstcBudget::IsWorld\(path\)\s*\)\s*break\s*;",
     "if(sky)break;",
+    native_text,
 )
+if native_changes != 1:
+    relevant = [line.strip() for line in native_text.splitlines()
+                if "IsWorld" in line or "sky" in line.lower()]
+    raise SystemExit(
+        f"{native_plan}: expected one ASTC native early exit, changed {native_changes}; "
+        f"relevant source lines: {relevant[:30]}"
+    )
+native_plan.write_text(native_text, encoding="utf-8")
 
 print("Repaired ASTC-only cache detection, archive preflight, and mip fallback under memory pressure.")
