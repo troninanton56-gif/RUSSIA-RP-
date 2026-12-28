@@ -31,7 +31,8 @@ jobs:
             "$ROOT/java/com/multirium/mobile/launcher/LrServerCardLayout.java" \
             "$ROOT/java/com/multirium/mobile/launcher/fragments/adapter/ServersAdapter.kt" \
             "$ROOT/res/layout/lr40_launcher_main.xml" \
-            "$ROOT/res/layout/lr40_launcher_slots.xml"; do
+            "$ROOT/res/layout/lr40_launcher_slots.xml" \
+            "$ROOT/res/layout/lr41_launcher_account.xml"; do
             if [ -f "$FILE" ]; then
               echo
               echo "===== SOURCE: ${FILE#"$ROOT/"} ====="
