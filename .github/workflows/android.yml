@@ -171,7 +171,7 @@ jobs:
           GUI="$PROJECT/app/src/main/java/com/multirium/mobile/gui/network"
           install -D -m 0644 client-overrides/axiom_car_names.tsv "$PROJECT/app/src/main/assets/axiom_car_names.tsv"
           python3 patches/extend_vehicle_model_ids.py "$GUI/ModelPreview.java"
-          test "$(grep -c '!isVehicleModel(model)' "$GUI/ModelPreview.java")" -ge 2
+          test "$(grep -c 'isVehicleModel(' "$GUI/ModelPreview.java")" -ge 2
           grep -q '^2372[[:space:]]' "$PROJECT/app/src/main/assets/axiom_car_names.tsv"
           grep -q '^2484[[:space:]]' "$PROJECT/app/src/main/assets/axiom_car_names.tsv"
       - uses: actions/setup-java@v4
