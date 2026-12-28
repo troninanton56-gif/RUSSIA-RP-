@@ -100,8 +100,8 @@ def patch(source: str) -> str:
     if "private static boolean isVehicleModel(int model)" not in source:
         raise SystemExit("ModelPreview.java: vehicle allowlist helper is missing")
     expected_ids = ",".join(str(model) for model in EXTRA_VEHICLE_MODELS)
-    array_match = re.search(r"EXTRA_VEHICLE_MODELS\\s*=\\s*\\{([^}]*)\\}", source)
-    if not array_match or re.sub(r"\\s+", "", array_match.group(1)) != expected_ids:
+    array_match = re.search(r"EXTRA_VEHICLE_MODELS\s*=\s*\{([^}]*)\}", source)
+    if not array_match or re.sub(r"\s+", "", array_match.group(1)) != expected_ids:
         raise SystemExit("ModelPreview.java: custom vehicle allowlist does not match the catalog IDs")
     return source
 
