@@ -251,6 +251,12 @@ main_layout = r"""<?xml version="1.0" encoding="utf-8"?>
         android:layout_marginLeft="385px" android:layout_marginTop="555px"
         android:background="@drawable/russia_launcher_server"
         android:clickable="true" android:focusable="true"/>
+    <!-- Controller compatibility target: keep the original server-logo view ID. -->
+    <View android:id="@+id/lr40_server_logo"
+        android:layout_width="1px" android:layout_height="1px"
+        android:layout_marginLeft="385px" android:layout_marginTop="555px"
+        android:background="@android:color/transparent"
+        android:clickable="true" android:focusable="true"/>
     <TextView android:id="@+id/lr40_server_caption"
         android:layout_width="280px" android:layout_height="30px"
         android:layout_marginLeft="410px" android:layout_marginTop="569px"
@@ -707,7 +713,7 @@ required = {
     "lr40_launcher_main.xml": [
         "lr40_user_bg", "lr40_user_icon", "lr40_user_name",
         "lr40_social_tg", "lr40_social_vk", "lr40_social_yt", "lr40_social_ds",
-        "lr40_server_panel", "lr40_server_caption", "lr40_server_name", "lr40_server_change",
+        "lr40_server_panel", "lr40_server_logo", "lr40_server_caption", "lr40_server_name", "lr40_server_change",
         "lr40_play_bg", "lr40_play_circle", "lr40_play_icon", "lr40_play_label",
         "russia_nav_home", "russia_nav_profile", "russia_nav_settings",
         "russia_nav_news", "russia_nav_support",
