@@ -39,12 +39,12 @@ public final class ModelPreview {
                 || java.util.Arrays.binarySearch(EXTRA_VEHICLE_MODELS, model) >= 0;
     }
     private static void loadQuarantinedModels() {
-        loadQuarantinedModels();
+        for(int m=400;m<=645;m++)if(guard.getBoolean("blocked_"+m,false))quarantined.add(m);
         for(int m:EXTRA_VEHICLE_MODELS)if(guard.getBoolean("blocked_"+m,false))quarantined.add(m);
     }
 
     static void prepare(Context c){initGuard(c);}
-    private static void initGuard(Context c){if(guard!=null)return;guard=c.getApplicationContext().getSharedPreferences("axiom_preview_guard_v10848",Context.MODE_PRIVATE);int prev=guard.getInt("pending_vehicle",-1);if(isVehicleModel(prev)){guard.edit().putBoolean("blocked_"+prev,true).remove("pending_vehicle").apply();}for(int m=400;m<=645;m++)if(guard.getBoolean("blocked_"+m,false))quarantined.add(m);}
+    private static void initGuard(Context c){if(guard!=null)return;guard=c.getApplicationContext().getSharedPreferences("axiom_preview_guard_v10848",Context.MODE_PRIVATE);int prev=guard.getInt("pending_vehicle",-1);if(isVehicleModel(prev)){guard.edit().putBoolean("blocked_"+prev,true).remove("pending_vehicle").apply();}loadQuarantinedModels();}
     private static void clearGuard(Job j){if(j.kind==1&&guard!=null)guard.edit().remove("pending_vehicle").apply();}
     private static native boolean nativeRequest(int request,int model,int kind,float angle,int size);
     private static final class Job {
