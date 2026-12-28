@@ -68,6 +68,8 @@ jobs:
         run: python3 patches/winter_polish.py
       - name: Apply realistic background, adaptive launcher and new winter music
         run: python3 patches/realism_performance.py
+      - name: Redesign original RUSSIA RP launcher screens
+        run: python3 patches/redesign_original_launcher.py
       - name: Apply supplied in-game GUI sources
         run: |
           set -euo pipefail
