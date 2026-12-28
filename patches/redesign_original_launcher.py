@@ -521,8 +521,7 @@ slots_layout = r"""<?xml version="1.0" encoding="utf-8"?>
         android:layout_width="370px" android:layout_height="90px"
         android:layout_marginLeft="775px" android:layout_marginTop="815px"
         android:background="@drawable/russia_launcher_primary"
-        android:scaleType="fitXY" android:clickable="true"
-        android:focusable="true"/>
+        android:clickable="true" android:focusable="true"/>
     <TextView android:id="@+id/lr40_continue_char"
         android:layout_width="370px" android:layout_height="90px"
         android:layout_marginLeft="775px" android:layout_marginTop="815px"
