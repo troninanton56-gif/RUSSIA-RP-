@@ -1,0 +1,43 @@
+name: Inspect original launcher UI sources
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download original Android client archive
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p client-archive
+          gh release download 'v0.1-client' --repo "$GITHUB_REPOSITORY" --pattern 'default.zip' --dir client-archive
+          unzip -q client-archive/default.zip -d client-source
+      - name: Print existing launcher UI sources for review
+        run: |
+          set -euo pipefail
+          ROOT="client-source/сурсы/app/src/main"
+          echo "=== LAUNCHER FILE LIST ==="
+          find "$ROOT/java/com/multirium/mobile/launcher" -maxdepth 3 -type f | sort
+          echo "=== RELEVANT LAYOUT FILE LIST ==="
+          find "$ROOT/res/layout" -maxdepth 1 -type f -name '*.xml' | sort | grep -E 'lr40|launcher|login|account|auth|slot|character|server'
+          for FILE in \
+            "$ROOT/java/com/multirium/mobile/launcher/LrLauncherPanel.java" \
+            "$ROOT/java/com/multirium/mobile/launcher/LrServerCardLayout.java" \
+            "$ROOT/java/com/multirium/mobile/launcher/fragments/adapter/ServersAdapter.kt" \
+            "$ROOT/res/layout/lr40_launcher_main.xml" \
+            "$ROOT/res/layout/lr40_launcher_slots.xml"; do
+            if [ -f "$FILE" ]; then
+              echo
+              echo "===== SOURCE: ${FILE#"$ROOT/"} ====="
+              cat "$FILE"
+            fi
+          done
+          echo
+          echo "=== LAYOUT REFERENCES IN LAUNCHER CODE ==="
+          grep -RhoE 'R\.layout\.[A-Za-z0-9_]+' "$ROOT/java/com/multirium/mobile/launcher" | sort -u
