@@ -156,14 +156,14 @@ jobs:
           gzip --decompress --stdout "$UPDATE_GZIP" > "$UPDATE_SOURCE"
           echo "bab7a4f9f8524ee5dd219a7fc1aa3914fdcffbde6eae668f74f0daaf4ec1bf62  $UPDATE_SOURCE" | sha256sum --check -
           mapfile -d '' GAME_FILES < <(find "$PROJECT/app/src/main/cpp/multirium" -type f -name game.cpp -print0)
-          if [ "\${#GAME_FILES[@]}" -ne 1 ]; then
-            echo "Expected exactly one native game.cpp under multirium, found \${#GAME_FILES[@]}"
-            printf '%s\n' "\${GAME_FILES[@]}"
+          if [ "${#GAME_FILES[@]}" -ne 1 ]; then
+            echo "Expected exactly one native game.cpp under multirium, found ${#GAME_FILES[@]}"
+            printf '%s\n' "${GAME_FILES[@]}"
             exit 1
           fi
-          install -m 0644 "$UPDATE_SOURCE" "\${GAME_FILES[0]}"
-          cmp -s "$UPDATE_SOURCE" "\${GAME_FILES[0]}"
-          echo "Replaced \${GAME_FILES[0]} with uploaded game.cpp."
+          install -m 0644 "$UPDATE_SOURCE" "${GAME_FILES[0]}"
+          cmp -s "$UPDATE_SOURCE" "${GAME_FILES[0]}"
+          echo "Replaced ${GAME_FILES[0]} with uploaded game.cpp."
       - name: Apply extended vehicle names and preview allowlist
         run: |
           set -euo pipefail
