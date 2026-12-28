@@ -22,6 +22,18 @@ GitHub Actions builds both `arm64-v8a` and `armeabi-v7a`, checks APK archive str
 
 A successful CI build is not the same as a successful installation or performance test on every phone. Actual device testing is still required across Android versions and hardware.
 
+## Android launcher UI preview
+
+The repository root Android module contains a standalone launcher UI preview with:
+- Home dashboard and RUSSIA RP branding
+- Sidebar navigation for Home, Profile, Settings, News and Support
+- Server selection for Питер
+- Character-slot selection screen
+- Login form UI that does not transmit or store passwords
+- Launcher status and clear notices where production account/game APIs are not connected
+
+The GitHub Actions workflow publishes this separately as `RUSSIA-RP-Launcher-Preview.apk`. The production native game client remains `RUSSIA-RP.apk`. The preview APK is an interface prototype; it does not replace the production client or claim to authenticate accounts or launch the native game.
+
 ## Server
 
 - Name: Питер
