@@ -70,7 +70,7 @@ def patch(source: str) -> str:
         raise SystemExit("ModelPreview.java: expected both request and empty-preview guards to be updated")
     if "loadQuarantinedModels();" not in source:
         # Inject the quarantine load into initGuard using brace matching.
-        match = re.search(r"private\\s+static\\s+void\\s+initGuard\\s*\\([^)]*\\)\\s*\\{", source)
+        match = re.search(r"private\s+static\s+void\s+initGuard\s*\([^)]*\)\s*\{", source)
         if not match:
             raise SystemExit("ModelPreview.java: initGuard method not found for quarantine initialization")
         depth = 1
