@@ -29,8 +29,22 @@ public final class ModelPreview {
     private static boolean available=true;
     private static android.content.SharedPreferences guard;
     private static final java.util.HashSet<Integer> quarantined=new java.util.HashSet<>();
+
+    // Additional server-side vehicle IDs used by the donation catalog.
+    private static final int[] EXTRA_VEHICLE_MODELS = {
+        2372, 2374, 2378, 2379, 2381, 2382, 2383, 2385, 2387, 2390, 2394, 2399, 2403, 2404, 2421, 2423, 2460, 2484
+    };
+    private static boolean isVehicleModel(int model) {
+        return (model >= 400 && model <= 645)
+                || java.util.Arrays.binarySearch(EXTRA_VEHICLE_MODELS, model) >= 0;
+    }
+    private static void loadQuarantinedModels() {
+        loadQuarantinedModels();
+        for(int m:EXTRA_VEHICLE_MODELS)if(guard.getBoolean("blocked_"+m,false))quarantined.add(m);
+    }
+
     static void prepare(Context c){initGuard(c);}
-    private static void initGuard(Context c){if(guard!=null)return;guard=c.getApplicationContext().getSharedPreferences("axiom_preview_guard_v10848",Context.MODE_PRIVATE);int prev=guard.getInt("pending_vehicle",-1);if(prev>=400&&prev<=645){guard.edit().putBoolean("blocked_"+prev,true).remove("pending_vehicle").apply();}for(int m=400;m<=645;m++)if(guard.getBoolean("blocked_"+m,false))quarantined.add(m);}
+    private static void initGuard(Context c){if(guard!=null)return;guard=c.getApplicationContext().getSharedPreferences("axiom_preview_guard_v10848",Context.MODE_PRIVATE);int prev=guard.getInt("pending_vehicle",-1);if(isVehicleModel(prev)){guard.edit().putBoolean("blocked_"+prev,true).remove("pending_vehicle").apply();}for(int m=400;m<=645;m++)if(guard.getBoolean("blocked_"+m,false))quarantined.add(m);}
     private static void clearGuard(Job j){if(j.kind==1&&guard!=null)guard.edit().remove("pending_vehicle").apply();}
     private static native boolean nativeRequest(int request,int model,int kind,float angle,int size);
     private static final class Job {
@@ -44,7 +58,7 @@ public final class ModelPreview {
     static Bitmap get(int model,int kind,int angle){return cache.get(key(model,kind,angle));}
     static boolean request(int model,int kind,int angle){return request(model,kind,angle,256);}
     private static boolean request(int model,int kind,int angle,int size){
-        if(!available||model<0||(kind==1&&(model<400||model>645||quarantined.contains(model))))return false;
+        if(!available||model<0||(kind==1&&(!isVehicleModel(model)||quarantined.contains(model))))return false;
         String k=key(model,kind,angle,size);
         if(cache.get(k)!=null)return false;
         if(attempts.getOrDefault(k,0)>=3)return false;
@@ -191,7 +205,7 @@ public final class ModelPreview {
             Matrix matrix=new Matrix();matrix.setScale(scale,scale);matrix.postTranslate((getWidth()-w*scale)/2f,getHeight()-h*scale);setImageMatrix(matrix);
         }
         @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);alignHero();}
-        @Override protected void onDraw(android.graphics.Canvas canvas){super.onDraw(canvas);if(getDrawable()!=null)return;android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);paint.setColor(0xffa3c6d9);paint.setTextAlign(android.graphics.Paint.Align.CENTER);paint.setTextSize(Math.max(10,Math.min(getWidth()/13f,getHeight()/6f)));String label=((!available||attempts.getOrDefault(key(model,kind,angle,captureSize),0)>=3)||(kind==1&&(quarantined.contains(model)||model<400||model>645)))?(authStatus?"Нет превью":"Нет превью · ID "+model):(authStatus?"Загрузка…":"Загрузка · ID "+model);canvas.drawText(label,getWidth()/2f,getHeight()/2f,paint);}
+        @Override protected void onDraw(android.graphics.Canvas canvas){super.onDraw(canvas);if(getDrawable()!=null)return;android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);paint.setColor(0xffa3c6d9);paint.setTextAlign(android.graphics.Paint.Align.CENTER);paint.setTextSize(Math.max(10,Math.min(getWidth()/13f,getHeight()/6f)));String label=((!available||attempts.getOrDefault(key(model,kind,angle,captureSize),0)>=3)||(kind==1&&(quarantined.contains(model)||!isVehicleModel(model))))?(authStatus?"Нет превью":"Нет превью · ID "+model):(authStatus?"Загрузка…":"Загрузка · ID "+model);canvas.drawText(label,getWidth()/2f,getHeight()/2f,paint);}
         @Override protected void onAttachedToWindow(){super.onAttachedToWindow();polling=true;post(tick);}
         @Override protected void onDetachedFromWindow(){polling=false;removeCallbacks(tick);if(smoothOrbit!=null){smoothOrbit.suspend(SystemClock.uptimeMillis());wasVisible=false;activePointer=-1;}super.onDetachedFromWindow();}
     }
