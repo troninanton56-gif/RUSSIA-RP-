@@ -21,15 +21,36 @@ HELPER = """
     }
 """
 
+LOOP = re.compile(
+    r'for\s*\(\s*int\s+m\s*=\s*400\s*;\s*m\s*<=\s*645\s*;\s*m\+\+\s*\)'
+    r'\s*if\s*\(\s*guard\.getBoolean\("blocked_"\+m,\s*false\)\s*\)'
+    r'\s*quarantined\.add\(m\)\s*;'
+)
+
 def patch(source: str) -> str:
-    if "private static boolean isVehicleModel(int model)" not in source:
+    has_helper = "private static boolean isVehicleModel(int model)" in source
+
+    # Patch the old initGuard loop BEFORE inserting HELPER, so the loop inside
+    # loadQuarantinedModels() itself cannot be replaced accidentally.
+    if not has_helper:
+        source, pending = re.subn(
+            r"prev\s*>=\s*400\s*&&\s*prev\s*<=\s*645",
+            "isVehicleModel(prev)", source, count=1
+        )
+        if pending != 1:
+            raise SystemExit("ModelPreview.java: pending-vehicle guard not found")
+
+        source, loaded = LOOP.subn("loadQuarantinedModels();", source, count=1)
+        if loaded != 1:
+            raise SystemExit("ModelPreview.java: initGuard quarantine loop not found")
+
         declaration = re.compile(
             r"(private\s+static\s+final\s+(?:java\.util\.)?HashSet<Integer>\s+"
             r"quarantined\s*=\s*new\s+(?:java\.util\.)?HashSet<>\s*\(\s*\)\s*;)"
         )
         source, count = declaration.subn(lambda m: m.group(1) + HELPER, source, count=1)
         if count != 1:
-            raise SystemExit("ModelPreview.java: quarantine field not found; refusing incomplete patch")
+            raise SystemExit("ModelPreview.java: quarantine field not found")
     else:
         array = re.compile(
             r"(private\s+static\s+final\s+int\[\]\s+EXTRA_VEHICLE_MODELS\s*=\s*\{)[^}]*\};"
@@ -38,22 +59,8 @@ def patch(source: str) -> str:
         source, count = array.subn(replacement, source, count=1)
         if count != 1:
             raise SystemExit("ModelPreview.java: custom vehicle allowlist not found")
-
-    source, pending = re.subn(
-        r"prev\s*>=\s*400\s*&&\s*prev\s*<=\s*645",
-        "isVehicleModel(prev)", source, count=1
-    )
-    if pending == 0 and "isVehicleModel(prev)" not in source:
-        raise SystemExit("ModelPreview.java: pending-vehicle guard not found")
-
-    loop = re.compile(
-        r'for\s*\(\s*int\s+m\s*=\s*400\s*;\s*m\s*<=\s*645\s*;\s*m\+\+\s*\)'
-        r'\s*if\s*\(\s*guard\.getBoolean\("blocked_"\+m,\s*false\)\s*\)'
-        r'\s*quarantined\.add\(m\)\s*;'
-    )
-    source, loaded = loop.subn("loadQuarantinedModels();", source, count=1)
-    if loaded == 0 and "loadQuarantinedModels();" not in source:
-        raise SystemExit("ModelPreview.java: quarantine loading loop not found")
+        if "isVehicleModel(prev)" not in source or "loadQuarantinedModels();" not in source:
+            raise SystemExit("ModelPreview.java: helper exists but initGuard is not wired to it")
 
     source, _ = re.subn(
         r"model\s*<\s*400\s*\|\|\s*model\s*>\s*645",
@@ -61,6 +68,8 @@ def patch(source: str) -> str:
     )
     if source.count("!isVehicleModel(model)") < 2:
         raise SystemExit("ModelPreview.java: expected both request and empty-preview guards to be updated")
+    if source.count("loadQuarantinedModels();") != 1:
+        raise SystemExit("ModelPreview.java: quarantine loader must be called exactly once from initGuard")
     return source
 
 def main() -> None:
