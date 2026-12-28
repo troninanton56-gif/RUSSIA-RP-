@@ -72,6 +72,8 @@ jobs:
         run: python3 patches/redesign_original_launcher.py
       - name: Apply character, server chooser and download screen polish
         run: python3 patches/launcher_next_stage.py
+      - name: Apply supplied New Year artwork to character and download screens
+        run: python3 patches/newyear_character_and_download.py
       - name: Apply supplied in-game GUI sources
         run: |
           set -euo pipefail
