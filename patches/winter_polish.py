@@ -51,25 +51,25 @@ out = raw / "russia_winter_theme.wav"
 from array import array
 
 sample_rate = 22050
-bpm = 100.0
+bpm = 112.0
 beat = 60.0 / bpm
-bars = 24
+bars = 28
 duration = beat * 4.0 * bars
 total = int(sample_rate * duration)
 mix = array("f", [0.0]) * total
 
 # Gmaj9 -> Em7 -> Cadd9 -> D6/9. A warm, open progression for a new melody.
 progressions = [
-    {"root": 98.00, "chord": (196.00, 246.94, 293.66, 369.99)},
-    {"root": 82.41, "chord": (164.81, 196.00, 246.94, 329.63)},
-    {"root": 65.41, "chord": (130.81, 164.81, 196.00, 293.66)},
+    {"root": 98.00, "chord": (196.00, 246.94, 293.66, 392.00)},
     {"root": 73.42, "chord": (146.83, 185.00, 220.00, 293.66)},
+    {"root": 82.41, "chord": (164.81, 196.00, 246.94, 329.63)},
+    {"root": 65.41, "chord": (130.81, 164.81, 196.00, 261.63)},
 ]
 melodies = [
-    (79, 83, 86, 88, 86, 83, 81, 83),
-    (81, 84, 88, 91, 88, 84, 83, 81),
-    (79, 83, 86, 91, 89, 86, 83, 81),
-    (78, 81, 85, 88, 85, 81, 78, 81),
+    (79, 83, 86, 91, 88, 86, 83, 79),
+    (78, 81, 85, 90, 88, 85, 81, 78),
+    (76, 79, 83, 88, 86, 83, 79, 76),
+    (76, 79, 84, 88, 86, 84, 79, 76),
 ]
 rng = random.Random(20261224)
 
@@ -145,7 +145,9 @@ for bar in range(bars):
     for step, midi in enumerate(phrase):
         freq = 440.0 * (2.0 ** ((midi - 69) / 12.0))
         start_time = bar_start + step * 0.5 * beat
-        add_pluck(start_time, freq, 0.34, 0.048, 5.6, True)
+        add_pluck(start_time, freq, 0.34, 0.055, 5.6, True)
+        if step in (0, 2, 4, 6):
+            add_pluck(start_time + 0.23 * beat, freq * 2.0, 0.19, 0.014, 8.5, True)
     for beat_index in range(4):
         t = bar_start + beat_index * beat
         bass_freq = chord["root"] * (1.0 if beat_index in (0, 2) else 1.5)
