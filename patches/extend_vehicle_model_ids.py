@@ -62,12 +62,23 @@ def patch(source: str) -> str:
             raise SystemExit("ModelPreview.java: custom vehicle allowlist not found")
         # Existing imported versions can already have a different initGuard.
 
-    source, _ = re.subn(
-        r"model\s*<\s*400\s*\|\|\s*model\s*>\s*645",
-        "!isVehicleModel(model)", source
+    # The packed client update has both negative-range and positive-range
+    # guards. Replace either form so custom server vehicle IDs use one
+    # canonical allowlist check in both request and preview paths.
+    guard_patterns = (
+        (r"\b([A-Za-z_]\w*)\s*<\s*400\s*\|\|\s*\1\s*>\s*(?:611|645|2489)\b", r"!isVehicleModel(\1)"),
+        (r"\b([A-Za-z_]\w*)\s*>=\s*400\s*&&\s*\1\s*<=\s*(?:611|645|2489)\b", r"isVehicleModel(\1)"),
+        (r"\b([A-Za-z_]\w*)\s*>\s*(?:611|645|2489)\s*\|\|\s*\1\s*<\s*400\b", r"!isVehicleModel(\1)"),
+        (r"\b([A-Za-z_]\w*)\s*<=\s*(?:611|645|2489)\s*&&\s*\1\s*>=\s*400\b", r"isVehicleModel(\1)"),
     )
-    if source.count("!isVehicleModel(model)") < 2:
-        raise SystemExit("ModelPreview.java: expected both request and empty-preview guards to be updated")
+    updated_guards = 0
+    for pattern, replacement in guard_patterns:
+        source, count = re.subn(pattern, replacement, source)
+        updated_guards += count
+    if updated_guards == 0:
+        relevant = [line.strip() for line in source.splitlines() if "model" in line.lower() and any(x in line for x in ("400", "611", "645", "2489"))]
+        raise SystemExit("ModelPreview.java: no supported vehicle range guards found; inspect: " + " | ".join(relevant[:5]))
+    print(f"Updated {updated_guards} vehicle range guard(s) to use isVehicleModel().")
     if "loadQuarantinedModels();" not in source:
         # Inject the quarantine load into initGuard using brace matching.
         match = re.search(r"private\s+static\s+void\s+initGuard\s*\([^)]*\)\s*\{", source)
