@@ -383,7 +383,7 @@ jobs:
               entries = []
               for i in range(count):
                   off = 8 + i * 32
-                  name = archive[off + 8:off + 32].split(b"\\0", 1)[0].decode("ascii", "replace").strip()
+                  name = archive[off + 8:off + 32].split(bytes([0]), 1)[0].decode("ascii", "replace").strip()
                   if name:
                       entries.append(name)
 
