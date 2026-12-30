@@ -120,12 +120,12 @@ public class DownloadFilesFragment extends Fragment {
                 line = line.trim();
                 if (line.isEmpty() || line.startsWith("#") || line.startsWith(";") || line.startsWith("//")) continue;
                 if (line.length() > 4096) return false;
-                if (line.startsWith("\\uFEFF")) line = line.substring(1).trim();
+                if (!line.isEmpty() && line.charAt(0) == 0xFEFF) line = line.substring(1).trim();
                 if (line.length() > 4 && line.regionMatches(true, 0, "IMG", 0, 3)
-                        && (line.charAt(3) == ' ' || line.charAt(3) == '\\t')) line = line.substring(4).trim();
+                        && (line.charAt(3) == ' ' || line.charAt(3) == 9)) line = line.substring(4).trim();
                 if (line.length() >= 2 && line.charAt(0) == '"' && line.charAt(line.length() - 1) == '"')
                     line = line.substring(1, line.length() - 1);
-                line = line.replace('\\\\', '/');
+                line = line.replace((char)92, '/');
                 if (line.isEmpty() || line.startsWith("/") || line.contains(":")) return false;
                 String[] parts = line.split("/");
                 for (String part : parts) if (part.equals("..") || part.isEmpty()) return false;
