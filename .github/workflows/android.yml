@@ -98,6 +98,8 @@ jobs:
           header.write_text(h2, encoding="utf-8")
 
           cpp = source.read_text(encoding="utf-8")
+          if '#include <cmath>' not in cpp:
+              cpp = '#include <cmath>\n' + cpp
           attach_body = r"""void CPlayerPed::AttachObject(ATTACHED_OBJECT_INFO* pInfo, int iSlot)
           {
               if (GetAttachedObject(iSlot))
@@ -141,7 +143,7 @@ jobs:
               if (!m_pPed) return;
 
               bool needRender = true;
-              if (m_pPed->IsInVehicle() && m_pPed->pVehicle->IsRCVehicleModelID())
+              if (m_pPed->IsInVehicle() && m_pPed->pVehicle && m_pPed->pVehicle->IsRCVehicleModelID())
                   needRender = false;
 
               m_pPed->UpdateRpHAnim();
@@ -174,6 +176,10 @@ jobs:
                           }
                           continue;
                       }
+
+                      CBaseModelInfo* modelInfo = CModelInfo::GetModelInfo(attach.dwModelId);
+                      if (!modelInfo || !modelInfo->m_pRwObject)
+                          continue;
 
                       const CVector vecPos = m_pPed->GetPosition();
                       const CVector vecRot{ 0.0f, 0.0f, 0.0f };
@@ -209,7 +215,17 @@ jobs:
                       continue;
 
                   auto hierarchy = GetAnimHierarchyFromSkinClump(m_pPed->m_pRwClump);
-                  if (!hierarchy)
+                  if (!hierarchy || !hierarchy->pMatrixArray)
+                      continue;
+
+                  // Reject malformed transforms received from the server before
+                  // they reach RenderWare matrix operations.
+                  if (!std::isfinite(attach.vecOffset.x) || !std::isfinite(attach.vecOffset.y) ||
+                      !std::isfinite(attach.vecOffset.z) ||
+                      !std::isfinite(attach.vecRotation.x) || !std::isfinite(attach.vecRotation.y) ||
+                      !std::isfinite(attach.vecRotation.z) ||
+                      !std::isfinite(attach.vecScale.x) || !std::isfinite(attach.vecScale.y) ||
+                      !std::isfinite(attach.vecScale.z))
                       continue;
 
                   const int iID = RpHAnimIDGetIndex(hierarchy, attach.dwBone);
