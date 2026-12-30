@@ -27,6 +27,53 @@ jobs:
           unzip -q client-archive/default.zip -d client-source
           test -f "client-source/сурсы/settings.gradle"
           test -f "client-source/сурсы/app/build.gradle"
+      - name: Inspect player accessory attachment implementation
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path("client-source/сурсы/app/src/main")
+          pattern = re.compile(
+              r"SetPlayerAttachedObject|EditAttachedObject|AttachToBone|AttachedObject|"
+              r"attached.?object|attach.?slot|bone.?attach|SetObjectMaterial|"
+              r"SetObjectTexture|CObject::Attach|AttachObject",
+              re.IGNORECASE,
+          )
+          extensions = {".cpp", ".h", ".hpp", ".java", ".kt"}
+          total = 0
+          files = 0
+          for folder in (root / "cpp", root / "java"):
+              if not folder.exists():
+                  continue
+              for path in sorted(folder.rglob("*")):
+                  if not path.is_file() or path.suffix.lower() not in extensions:
+                      continue
+                  try:
+                      lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                  except OSError:
+                      continue
+                  hits = [i for i, line in enumerate(lines) if pattern.search(line)]
+                  if not hits:
+                      continue
+                  files += 1
+                  print(f"===== {path} ({len(hits)} matching lines) =====")
+                  shown = set()
+                  for index in hits[:10]:
+                      lo, hi = max(0, index - 2), min(len(lines), index + 3)
+                      for n in range(lo, hi):
+                          if n not in shown and total < 180:
+                              print(f"{n + 1}: {lines[n][:360]}")
+                              shown.add(n)
+                              total += 1
+                      if total >= 180:
+                          break
+                  if total >= 180:
+                      break
+              if total >= 180:
+                  break
+          print(f"ACCESSORY SOURCE SCAN: files={files}, context_lines={total}")
+          PY
       - name: Apply RUSSIA RP server endpoint
         run: |
           set -euo pipefail
