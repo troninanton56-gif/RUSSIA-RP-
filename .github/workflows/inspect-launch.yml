@@ -1,7 +1,7 @@
 name: Inspect launcher launch and server UI
 on:
   push:
-    branches: [ main ]
+    branches: [ main, update/client-1.1-complete ]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,7 @@ jobs:
       - name: Download original client
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download 'v0.1-client,' --repo "${{ github.repository }}" --pattern 'default.zip' --dir archive
+        run: gh release download 'v0.1-client' --repo "${{ github.repository }}" --pattern 'default.zip' --dir archive
       - name: Extract relevant launcher sources and layouts
         run: |
           set -euo pipefail
