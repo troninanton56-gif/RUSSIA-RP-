@@ -1,8 +1,10 @@
 name: Android client build # Rebuild with restored -O2 native optimization
 on:
   push:
-    branches: [ main ]
+    branches: [ main, update/client-1.1-complete ]
     tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 permissions:
   contents: write
@@ -305,7 +307,16 @@ jobs:
           mkdir -p release
           install -D "$APK" "release/RUSSIA-RP.apk"
           sha256sum "release/RUSSIA-RP.apk" > "release/SHA256SUMS.txt"
+      - name: Save APK artifact for branch and PR validation
+        uses: actions/upload-artifact@v4
+        with:
+          name: russia-rp-client-1.1-${{ github.run_number }}
+          path: |
+            release/RUSSIA-RP.apk
+            release/SHA256SUMS.txt
+          retention-days: 14
       - name: Publish APK as GitHub Release asset
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-build-${{ github.run_number }}
@@ -317,6 +328,7 @@ jobs:
           generate_release_notes: true
           make_latest: true
       - name: Download published APK and verify release integrity
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
