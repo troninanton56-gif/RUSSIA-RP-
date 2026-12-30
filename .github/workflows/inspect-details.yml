@@ -1,7 +1,7 @@
 name: Inspect launcher integration points
 on:
   push:
-    branches: [ main ]
+    branches: [ main, update/client-1.1-complete ]
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,7 +12,7 @@ jobs:
       - name: Download original client
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download 'v0.1-client,' --repo "${{ github.repository }}" --pattern 'default.zip' --dir archive
+        run: gh release download 'v0.1-client' --repo "${{ github.repository }}" --pattern 'default.zip' --dir archive
       - name: Print integration files
         run: |
           set -euo pipefail
