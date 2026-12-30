@@ -7,14 +7,14 @@ text = gradle_file.read_text(encoding="utf-8")
 
 # Publish the next compatible client version. The versionCode must increase so
 # Android treats this as an upgrade of the existing com.axiom.mobile package.
-code_old = re.compile(r"(?m)^(\\s*versionCode\\s*=?\\s*)216(\\s*(?://.*)?)$")
-code_new = re.compile(r"(?m)^\\s*versionCode\\s*=?\\s*217\\s*(?://.*)?$")
-name_old = re.compile(r"""(?m)^(\\s*versionName\\s*=?\\s*)(['"])0\\.8\\.2\\.112\\2(\\s*(?://.*)?)$""")
-name_new = re.compile(r"""(?m)^\\s*versionName\\s*=?\\s*(['"])1\\.1\\.0\\1\\s*(?://.*)?$""")
-text, code_count = code_old.subn(r"\\g<1>217\\g<2>", text, count=1)
+code_old = re.compile(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)216([ \t]*(?://.*)?)$")
+code_new = re.compile(r"(?m)^[ \t]*versionCode[ \t]*=?[ \t]*217[ \t]*(?://.*)?$")
+name_old = re.compile(r"""(?m)^([ \t]*versionName[ \t]*=?[ \t]*['"])0[.]8[.]2[.]112(['"][ \t]*(?://.*)?)$""")
+name_new = re.compile(r"""(?m)^[ \t]*versionName[ \t]*=?[ \t]*['"]1[.]1[.]0['"][ \t]*(?://.*)?$""")
+text, code_count = code_old.subn(lambda m: m.group(1) + "217" + m.group(2), text, count=1)
 if code_count == 0 and not code_new.search(text):
     raise SystemExit("Expected the baseline versionCode 216 or already-updated 217")
-text, name_count = name_old.subn(r"\\g<1>\\g<2>1.1.0\\g<2>\\g<3>", text, count=1)
+text, name_count = name_old.subn(lambda m: m.group(1) + "1.1.0" + m.group(2), text, count=1)
 if name_count == 0 and not name_new.search(text):
     raise SystemExit("Expected baseline versionName 0.8.2.112 or already-updated 1.1.0")
 gradle_file.write_text(text, encoding="utf-8")
