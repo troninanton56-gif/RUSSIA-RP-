@@ -140,15 +140,18 @@ jobs:
 
           process_body = r"""void CPlayerPed::ProcessAttach()
           {
-              if (!m_pPed) return;
+              // Player-ped wrappers can exist before the GTA ped/clump is fully
+              // inserted into the world during network spawn and streaming.
+              // Do not touch RenderWare/HAnim state until all three are ready.
+              if (!m_pPed || !m_pPed->IsAdded() || !m_pPed->m_pRwClump)
+                  return;
 
               bool needRender = true;
               if (m_pPed->IsInVehicle() && m_pPed->pVehicle && m_pPed->pVehicle->IsRCVehicleModelID())
                   needRender = false;
 
               m_pPed->UpdateRpHAnim();
-              if (m_pPed->IsAdded())
-                  ProcessHeadMatrix();
+              ProcessHeadMatrix();
 
               for (auto& iter : m_aAttachedObject)
               {
