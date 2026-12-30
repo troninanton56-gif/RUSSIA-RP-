@@ -29,10 +29,13 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 public class DownloadFilesFragment extends Fragment {
     private static final String URL = "https://www.dropbox.com/scl/fi/tzdjzedfmca3se3v079zc/files.zip?rlkey=g2cioj3s153vj394aqpg7blxh&st=f0o3zmrk&dl=1";
     private static final String CACHE_ID = "dropbox-tzdjzedfmca3se3v079zc";
+    private static final String CACHE_VERSION_FILE = ".russia-rp-cache.version";
     private static final long REQUIRED_FREE_BYTES = 3_500_000_000L;
     private LauncherDownloadBinding binding;
 
@@ -210,17 +213,83 @@ public class DownloadFilesFragment extends Fragment {
         File root = requireContext().getExternalFilesDir(null);
         if (root == null) { fail("Не удалось открыть папку игры"); return; }
         if (installed(root)) {
-            binding.loadingText.setText("Кеш RUSSIA RP уже установлен");
-            binding.loadingPercent.setText("100%");
-            binding.progressBar.setProgress(100);
-            openGame();
+            checkForCacheUpdate(root);
             return;
         }
+        downloadCache(root, null);
+    }
+
+    // Check the published cache version before launching. If the version endpoint
+    // is temporarily unavailable, keep the already validated local cache usable.
+    private void checkForCacheUpdate(File root) {
+        if (binding != null) binding.loadingText.setText("Проверяем обновления RUSSIA RP…");
+        new Thread(() -> {
+            String remoteVersion = fetchRemoteCacheVersion();
+            File versionFile = new File(root, CACHE_VERSION_FILE);
+            String installedVersion = readSmallText(versionFile);
+            if (remoteVersion == null) {
+                if (getActivity() != null) getActivity().runOnUiThread(() -> {
+                    if (binding != null) binding.loadingText.setText("Сервер обновлений недоступен — запускаем установленный кеш");
+                    openGame();
+                });
+                return;
+            }
+            if (remoteVersion.equals(installedVersion)) {
+                if (getActivity() != null) getActivity().runOnUiThread(() -> {
+                    if (binding != null) {
+                        binding.loadingText.setText("Клиент и кеш RUSSIA RP обновлены");
+                        binding.loadingPercent.setText("100%");
+                        binding.progressBar.setProgress(100);
+                    }
+                    openGame();
+                });
+                return;
+            }
+            if (getActivity() != null) getActivity().runOnUiThread(() -> {
+                if (binding != null) binding.loadingText.setText("Найдено обновление игровых файлов RUSSIA RP");
+                downloadCache(root, remoteVersion);
+            });
+        }, "russia-rp-cache-version-check").start();
+    }
+
+    private static String fetchRemoteCacheVersion() {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(URL).openConnection();
+            connection.setRequestMethod("HEAD");
+            connection.setInstanceFollowRedirects(true);
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(15000);
+            connection.setRequestProperty("User-Agent", "RUSSIA-RP-Launcher/1.1");
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 400) return null;
+            String etag = connection.getHeaderField("ETag");
+            long length = connection.getContentLengthLong();
+            if (etag == null || etag.trim().isEmpty()) return null;
+            return etag.trim() + ":" + length;
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private static String readSmallText(File file) {
+        if (!file.isFile() || file.length() <= 0L || file.length() > 4096L) return "";
+        try (FileInputStream in = new FileInputStream(file)) {
+            byte[] data = new byte[(int) file.length()];
+            int count = in.read(data);
+            return count <= 0 ? "" : new String(data, 0, count, "UTF-8").trim();
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private void downloadCache(File root, String expectedVersion) {
         if (root.getUsableSpace() < REQUIRED_FREE_BYTES) {
             fail("Нужно минимум 3.5 ГБ свободного места");
             return;
         }
-
         File zip = new File(root, "russia-rp-files.zip");
         // Keep a partial download so FileDownloader can reuse its saved task state.
         binding.loadingText.setText("Подготовка загрузки кеша RUSSIA RP…");
@@ -246,7 +315,7 @@ public class DownloadFilesFragment extends Fragment {
                         binding.loadingText.setText("Проверка архива и установка кеша…");
                         binding.loadingPercent.setText("100%");
                     }
-                    installAsync(zip, root);
+                    installAsync(zip, root, expectedVersion);
                 }
                 @Override protected void error(BaseDownloadTask task, Throwable error) {
                     fail("Ошибка загрузки кеша: " + (error == null ? "сеть недоступна" : error.getMessage()));
@@ -254,7 +323,7 @@ public class DownloadFilesFragment extends Fragment {
             }).start();
     }
 
-    private void installAsync(File zip, File root) {
+    private void installAsync(File zip, File root, String expectedVersion) {
         new Thread(() -> {
             File staging = new File(root, ".russia-rp-cache.installing");
             File backup = new File(root, ".russia-rp-cache.backup");
@@ -321,6 +390,12 @@ public class DownloadFilesFragment extends Fragment {
                 File marker = new File(root, ".russia-rp-cache.sha256");
                 try (FileOutputStream out = new FileOutputStream(marker)) {
                     out.write(sha256(zip).getBytes("US-ASCII"));
+                }
+                if (expectedVersion != null && !expectedVersion.isEmpty()) {
+                    File versionFile = new File(root, CACHE_VERSION_FILE);
+                    try (FileOutputStream out = new FileOutputStream(versionFile)) {
+                        out.write(expectedVersion.getBytes("UTF-8"));
+                    }
                 }
                 deleteTree(backup);
                 deleteTree(staging);
