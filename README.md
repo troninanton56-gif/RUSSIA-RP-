@@ -16,6 +16,19 @@ The current launcher update adds:
 
 The background and snowfall are launcher visuals, not a replacement for the GTA game's 3D rendering pipeline. In-game photorealistic graphics would require compatible game textures, materials/shaders and testing against the native renderer.
 
+## Client 1.1.0 update
+
+The next client build uses Android versionName `1.1.0` and versionCode `217`, keeping the existing package ID `com.axiom.mobile` so it can update the existing installation. The update pipeline includes:
+
+- RUSSIA RP launcher and server selection for `178.130.53.117:1609`;
+- the cache downloader and ASTC-only cache validation/installation path;
+- native texture archive validation and lower-mip fallback when memory budgets are tight;
+- responsive launcher effects on lower-memory devices;
+- refreshed donation/vehicle preview and phone GUI integrations;
+- native builds for ARM64 and ARMv7.
+
+The APK is not considered release-ready until CI validates both native ABIs, package/version metadata, APK structure, alignment, signatures and the published-file checksum. Physical-device launch, network connection, frame-time and thermal checks remain separate release checks.
+
 ## Android build validation
 
 GitHub Actions builds both `arm64-v8a` and `armeabi-v7a`, checks APK archive structure and signing schemes, publishes the APK release asset and downloads it again to verify its SHA-256 digest.
