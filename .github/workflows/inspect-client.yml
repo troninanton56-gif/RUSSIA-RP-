@@ -2,7 +2,7 @@ name: Inspect Android client source
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, update/client-1.1-complete ]
 permissions:
   contents: read
 jobs:
@@ -15,7 +15,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p archive
-          gh release download 'v0.1-client,' --repo "${{ github.repository }}" --pattern 'default.zip' --dir archive
+          gh release download 'v0.1-client' --repo "${{ github.repository }}" --pattern 'default.zip' --dir archive
           unzip -q archive/default.zip -d source
       - name: Locate downloader, server list and asset paths
         run: |
