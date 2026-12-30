@@ -6,15 +6,8 @@ source = path.read_text(encoding="utf-8")
 anchor = "    private void startGameTimer() {"
 helper = """    private boolean hasRussiaRpCache() {
         java.io.File external = requireActivity().getExternalFilesDir(null);
-        if (external == null) return false;
-        java.io.File marker = new java.io.File(external, ".russia-rp-cache.sha256");
-        // Match the actual RUSSIA RP cache archive; it has no legacy models/imglist.dat.
-        return marker.isFile() && marker.length() > 0
-            && new java.io.File(external, "scache.txt").isFile()
-            && new java.io.File(external, "Textures/archives.dat").isFile()
-            && new java.io.File(external, "audio/CONFIG/SOUNDINF.DAT").isFile()
-            && new java.io.File(external, "anim/anim.img").isFile()
-            && new java.io.File(external, "data/HANDLING.CFG").isFile();
+        // Use the same full file and ASTC validation as the cache installer.
+        return DownloadFilesFragment.isValidInstalledCache(external);
     }
 
 """
