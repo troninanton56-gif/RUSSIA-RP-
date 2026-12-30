@@ -380,3 +380,40 @@ jobs:
           sed -n '1,100p' "$root/game/fakerw/rphanim.cpp"
           echo "===== MODELINFO SETMODELINFO / GETMODELINFO ====="
           grep -n -E 'GetModelInfo\(|SetModelInfo\(|AddAtomicModel\(' "$root/game/modelinfo/ModelInfo.h" "$root/game/modelinfo/ModelInfo.cpp" | head -100
+
+      - name: Inspect vehicle texture database lookup and archive association
+        run: |
+          set -euo pipefail
+          root="source/сурсы/app/src/main/cpp/multirium"
+          for f in \
+            game/core/textures/AstcArchive.h \
+            game/core/textures/AstcCatalog.h \
+            game/core/textures/TextureLookupPolicy.h \
+            game/core/textures/TextureDatabaseRuntime.h \
+            game/core/textures/TextureDatabaseRuntime.cpp \
+            game/core/textures/AstcNativePlan.h \
+            game/core/textures/AstcBudgetPolicy.h \
+            game/core/Streaming.cpp \
+            game/core/CdStreamInfo.cpp; do
+            p="$root/$f"
+            if [ -f "$p" ]; then
+              echo "===== SOURCE:$f ====="
+              if [ "$f" = "game/core/Streaming.cpp" ]; then
+                sed -n '350,455p' "$p"
+              else
+                sed -n '1,300p' "$p"
+              fi
+            fi
+          done
+          echo "===== VEHICLE TEXTURE / MODEL LOOKUP CALLS ====="
+          grep -R -n -E 'TextureDatabaseRuntime::GetTexture|GetTexture\(|TXD|texture dictionary|TextureDatabase|IsModelLoaded|RequestModel' \
+            "$root/net/vehiclepool.cpp" "$root/game/vehicles" "$root/game/core/textures" \
+            --include='*.cpp' --include='*.h' 2>/dev/null | head -420 || true
+          echo "===== VEHICLE MODEL STREAM / RENDER SOURCE ====="
+          for f in net/vehiclepool.cpp game/vehicles/vehicle.cpp game/vehicles/vehicle.h; do
+            p="$root/$f"
+            if [ -f "$p" ]; then
+              echo "===== SOURCE:$f ====="
+              sed -n '1,330p' "$p"
+            fi
+          done
