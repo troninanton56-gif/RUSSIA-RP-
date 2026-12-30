@@ -33,13 +33,20 @@ jobs:
           sed -n '1420,1495p' "$root/java/com/multirium/mobile/launcher/fragments/MainFragment.java"
           echo "===== Utils installed/cache checks ====="
           grep -n -E "isGameInstalled|hasNewCache|GAME_PATH|gamePath|externalFilesDir" "$root/java/com/multirium/mobile/launcher/Utils.java" "$root/java/com/multirium/mobile/launcher/Config.kt" || true
-          sed -n '1,260p' "$root/java/com/multirium/mobile/launcher/Utils.java"
-          echo "===== Config game path Kotlin ====="
-          sed -n '1,220p' "$root/java/com/multirium/mobile/launcher/Config.kt"
-          echo "===== Samp activity and path setup ====="
-          sed -n '1,260p' "$root/java/com/multirium/mobile/core/Samp.java"
-          echo "===== Config game path ====="
-          sed -n '1,240p' "$root/java/com/multirium/mobile/launcher/Config.java"
+          for f in \
+            java/com/multirium/mobile/launcher/Utils.java \
+            java/com/multirium/mobile/launcher/Utils.kt \
+            java/com/multirium/mobile/launcher/Config.kt \
+            java/com/multirium/mobile/core/Samp.java \
+            java/com/multirium/mobile/launcher/Config.java; do
+            p="$root/$f"
+            if [ -f "$p" ]; then
+              echo "===== $f ====="
+              sed -n '1,260p' "$p"
+            else
+              echo "===== optional file absent: $f ====="
+            fi
+          done
           echo "===== manifest activities and permissions ====="
           grep -n -E 'activity|Samp|GTASA|uses-permission|android:name' "$root/AndroidManifest.xml"
           echo "===== startGameTimer definition ====="
