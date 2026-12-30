@@ -9,6 +9,7 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Download cache archive from the launcher source URL
         run: |
           set -euo pipefail
