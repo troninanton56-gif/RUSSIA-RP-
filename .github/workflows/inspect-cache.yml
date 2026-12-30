@@ -357,3 +357,92 @@ jobs:
               print("===== GTA.DAT REFERENCES TO ACCESSORY IDE =====")
               print("\n".join(line for line in gta.splitlines() if ".ide" in line and any(k in line for k in ("lr13","lr","clothes","access"))))
           PY
+
+      - name: Audit vehicle DFF and TXD dictionary coverage
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          import struct
+          from pathlib import PurePosixPath
+
+          with zipfile.ZipFile("cache-inspect/files.zip") as z:
+              members = set(z.namelist())
+              path = "files/models/lr_cars.img"
+              if path not in members:
+                  raise SystemExit(f"Missing vehicle IMG archive: {path}")
+
+              archive = z.read(path)
+              if archive[:4] != b"VER2" or len(archive) < 8:
+                  raise SystemExit("Vehicle IMG is not a valid VER2 archive")
+
+              count = struct.unpack_from("<I", archive, 4)[0]
+              if 8 + count * 32 > len(archive):
+                  raise SystemExit("Vehicle IMG directory exceeds archive bounds")
+
+              entries = []
+              for i in range(count):
+                  off = 8 + i * 32
+                  name = archive[off + 8:off + 32].split(b"\\0", 1)[0].decode("ascii", "replace").strip()
+                  if name:
+                      entries.append(name)
+
+              dffs = {PurePosixPath(n).stem.lower() for n in entries if n.lower().endswith(".dff")}
+              txds = {PurePosixPath(n).stem.lower() for n in entries if n.lower().endswith(".txd")}
+              colls = {PurePosixPath(n).stem.lower() for n in entries if n.lower().endswith(".col")}
+              print(f"VEHICLE IMG: entries={count} dff={len(dffs)} txd={len(txds)} col={len(colls)}")
+
+              ide_path = "files/data/VEHICLES.IDE"
+              if ide_path not in members:
+                  raise SystemExit("Missing files/data/VEHICLES.IDE")
+              ide = z.read(ide_path).decode("utf-8-sig", "replace")
+
+              section = ""
+              mapped = {}
+              missing_dff = []
+              for line_no, raw in enumerate(ide.splitlines(), 1):
+                  line = raw.split("#", 1)[0].strip()
+                  if not line:
+                      continue
+                  if line.lower() == "end":
+                      section = ""
+                      continue
+                  if "," not in line:
+                      section = line.lower()
+                      continue
+                  if section not in {"cars", "bikes", "planes", "boats", "trailers"}:
+                      continue
+                  fields = [x.strip() for x in line.split(",")]
+                  if len(fields) < 3 or not fields[0].isdigit():
+                      continue
+                  model_id, model_name, txd_name = int(fields[0]), fields[1].lower(), fields[2].lower()
+                  if model_name in dffs:
+                      mapped[model_name] = (model_id, txd_name, line_no)
+                  elif model_id >= 400 and model_name not in {"dummy", "none"}:
+                      missing_dff.append((model_id, model_name, txd_name, line_no))
+
+              print(f"VEHICLE DFF->IDE MATCH: {len(mapped)}/{len(dffs)}")
+              for model, (model_id, txd, line_no) in sorted(mapped.items()):
+                  print(f"CAR MODEL {model_id}: {model}.dff -> TXD {txd} (VEHICLES.IDE:{line_no})")
+
+              unmapped = sorted(dffs - set(mapped))
+              print(f"VEHICLE DFF WITHOUT IDE ENTRY: {len(unmapped)}")
+              print(unmapped[:200])
+              print(f"IDE VEHICLE ROWS WITHOUT lr_cars.img DFF: {len(missing_dff)}")
+              print(missing_dff[:100])
+
+              archives_path = "files/Textures/archives.dat"
+              if archives_path in members:
+                  archive_list = z.read(archives_path).decode("utf-8-sig", "replace").splitlines()
+                  car_arc = [line.strip() for line in archive_list if "lr_cars.astc_arc" in line.lower()]
+                  print("CAR ASTC ARCHIVE REGISTRATION:", car_arc or "MISSING")
+              else:
+                  print("CAR ASTC ARCHIVE REGISTRATION: archives.dat missing")
+
+              for cfg in ("files/data/carcols.dat", "files/data/CARMODS.DAT"):
+                  if cfg in members:
+                      data = z.read(cfg)
+                      print(f"VEHICLE CONFIG {cfg}: bytes={len(data)} lines={len(data.splitlines())}")
+                  else:
+                      print(f"VEHICLE CONFIG {cfg}: missing")
+          PY
