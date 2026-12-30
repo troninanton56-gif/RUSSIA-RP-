@@ -33,8 +33,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 public class DownloadFilesFragment extends Fragment {
-    private static final String URL = "https://www.dropbox.com/scl/fi/tzdjzedfmca3se3v079zc/files.zip?rlkey=g2cioj3s153vj394aqpg7blxh&st=f0o3zmrk&dl=1";
-    private static final String CACHE_ID = "dropbox-tzdjzedfmca3se3v079zc";
+    private static final String URL = "https://www.dropbox.com/scl/fi/ur05jj47heoemg8eocs40/files.zip?rlkey=0mgqr4vcwxfbzk8oblbkbmhsl&st=yyeap714&dl=1";
+    private static final String CACHE_ID = "dropbox-ur05jj47heoemg8eocs40";
     private static final String CACHE_VERSION_FILE = ".russia-rp-cache.version";
     private static final long REQUIRED_FREE_BYTES = 3_500_000_000L;
     private LauncherDownloadBinding binding;
