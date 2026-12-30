@@ -28,6 +28,45 @@ jobs:
           test -s cache-inspect/files.zip
           unzip -t cache-inspect/files.zip >/dev/null
           ls -lh cache-inspect/files.zip
+      - name: Inspect cache endpoint version headers
+        run: |
+          set -euo pipefail
+          CACHE_URL=$(python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path("patches/DownloadFilesFragment.java").read_text(encoding="utf-8")
+          match = re.search(r'private static final String URL = "([^"]+)";', source)
+          if not match:
+              raise SystemExit("Could not find the launcher's configured cache URL")
+          print(match.group(1))
+          PY
+          )
+          if curl --silent --show-error --location --head --retry 2 --connect-timeout 30 --max-time 120 "$CACHE_URL" --dump-header cache-inspect/headers.txt --output /dev/null; then
+            python3 - <<'PY'
+          import os
+          from pathlib import Path
+          raw = Path("cache-inspect/headers.txt").read_text(errors="replace")
+          blocks = []
+          for line in raw.splitlines():
+              if line.startswith("HTTP/"):
+                  blocks.append({"status": line, "headers": {}})
+              elif blocks and ":" in line:
+                  key, value = line.split(":", 1)
+                  blocks[-1]["headers"][key.strip().lower()] = value.strip()
+          last = blocks[-1] if blocks else {"status": "unknown", "headers": {}}
+          headers = last["headers"]
+          length = headers.get("content-length", "unknown")
+          validator = headers.get("etag") or headers.get("last-modified") or "none"
+          report = f"Cache HEAD result: {last['status']}\nContent-Length: {length}\nVersion validator: {validator}\n"
+          print(report, end="")
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as f:
+                  f.write("### Cache endpoint metadata\n\n```text\n" + report + "```\n")
+          PY
+          else
+            echo "Cache endpoint does not expose a successful HEAD response; keep full-download fallback."
+          fi
       - name: Inspect ZIP structure without extracting
         run: |
           set -euo pipefail
