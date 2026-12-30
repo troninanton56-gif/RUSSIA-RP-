@@ -1,7 +1,7 @@
 name: Inspect RUSSIA RP cache
 on:
   push:
-    branches: [ main ]
+    branches: [ main, update/client-1.1-complete ]
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,14 +9,23 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Download cache archive from Releases
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Download cache archive from the launcher source URL
         run: |
           set -euo pipefail
           mkdir -p cache-inspect
-          gh release download 'cache.zip' --repo "${{ github.repository }}" --pattern 'files.zip' --dir cache-inspect
+          CACHE_URL=$(python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path("patches/DownloadFilesFragment.java").read_text(encoding="utf-8")
+          match = re.search(r'private static final String URL = "([^"]+)";', source)
+          if not match:
+              raise SystemExit("Could not find the launcher's configured cache URL")
+          print(match.group(1))
+          PY
+          )
+          curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --connect-timeout 30 --max-time 1800 "$CACHE_URL" --output cache-inspect/files.zip
           test -s cache-inspect/files.zip
+          unzip -t cache-inspect/files.zip >/dev/null
           ls -lh cache-inspect/files.zip
       - name: Inspect ZIP structure without extracting
         run: |
