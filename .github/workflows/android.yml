@@ -298,6 +298,7 @@ jobs:
 
           BADGING=$("$AAPT" dump badging "$APK")
           printf '%s\\n' "$BADGING" | grep -F "package: name='com.axiom.mobile'"
+          printf '%s\\n' "$BADGING" | grep -F "versionCode='217' versionName='1.1.0'"
           printf '%s\\n' "$BADGING" | grep -E '^(sdkVersion|targetSdkVersion):'
 
           APK_CONTENTS=$(unzip -Z1 "$APK")
