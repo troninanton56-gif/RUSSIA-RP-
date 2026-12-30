@@ -396,10 +396,10 @@ jobs:
                   if line.lower() == "end":
                       section = ""
                       continue
-                  if "," not in line and not re.search(r"\\s", line):
+                  if "," not in line and not re.search(r"\s", line):
                       section = line.lower()
                       continue
-                  fields = [x for x in re.split(r"[,\\s]+", line) if x]
+                  fields = [x for x in re.split(r"[,\s]+", line) if x]
                   if len(fields) < 3 or not fields[0].isdigit():
                       continue
                   model_id, model_name, txd_name = int(fields[0]), fields[1].lower(), fields[2].lower()
@@ -420,12 +420,12 @@ jobs:
               owners = {}
               archive_counts = {}
               for rel in archive_paths:
-                  full = "files/" + rel.replace("\\\\", "/").lstrip("/")
+                  full = "files/" + rel.replace("\\", "/").lstrip("/")
                   if full not in members:
                       print(f"ASTC ARCHIVE MISSING: {full}")
                       continue
                   data = z.read(full)
-                  if data[:8] != b"ASTCARC\\0" or len(data) < 16 or struct.unpack_from("<I", data, 8)[0] != 3:
+                  if data[:8] != b"ASTCARC" + bytes([0]) or len(data) < 16 or struct.unpack_from("<I", data, 8)[0] != 3:
                       print(f"ASTC ARCHIVE INVALID HEADER: {full}")
                       continue
                   count = struct.unpack_from("<I", data, 12)[0]
@@ -456,7 +456,6 @@ jobs:
                   print(f"ASTC CAR TEXTURE NAME COLLISIONS: {len(collisions)}")
                   for name, sources in sorted(collisions.items())[:100]:
                       print(f"ASTC COLLISION {name}: {' -> '.join(sources)}")
-                  by_car = {m: sum(1 for n in car_names if n.startswith(m + '_') or n.startswith(m)) for m in set(mapped.values())}
                   print("CAR ASTC DIRECTORY COUNTS:", {k: archive_counts[k] for k in archive_counts if "lr_cars" in k.lower()})
               else:
                   print("ASTC CAR ARCHIVE NOT REGISTERED IN archives.dat")
