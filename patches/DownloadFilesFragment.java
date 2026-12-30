@@ -58,7 +58,7 @@ public class DownloadFilesFragment extends Fragment {
         binding.progressBar.setMax(100f);
     }
 
-    private boolean hasRequiredContent(File root) {
+    private static boolean hasRequiredContent(File root) {
         String[] required = {
             "scache.txt",
             "Textures/archives.dat",
@@ -105,7 +105,7 @@ public class DownloadFilesFragment extends Fragment {
 
     // Validate every entry listed by the actual ASTC manifest, not just a
     // hard-coded subset of files. This mirrors AstcArchive::ReadIndex V3.
-    private boolean hasCompleteAstcCatalog(File root) {
+    private static boolean hasCompleteAstcCatalog(File root) {
         File manifest = new File(new File(root, "Textures"), "archives.dat");
         if (!manifest.isFile() || manifest.length() <= 0L || manifest.length() > 1024L * 1024L) return false;
         String rootPath;
@@ -140,7 +140,7 @@ public class DownloadFilesFragment extends Fragment {
         return archiveCount > 0;
     }
 
-    private boolean validateAstcArchive(File archive) {
+    private static boolean validateAstcArchive(File archive) {
         if (!archive.isFile() || archive.length() < 16L) return false;
         try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(archive, "r")) {
             byte[] header = new byte[16];
@@ -193,9 +193,14 @@ public class DownloadFilesFragment extends Fragment {
         }
     }
 
-    private boolean installed(File root) {
+    public static boolean isValidInstalledCache(File root) {
+        if (root == null) return false;
         File marker = new File(root, ".russia-rp-cache.sha256");
         return marker.isFile() && marker.length() > 0L && hasRequiredContent(root);
+    }
+
+    private boolean installed(File root) {
+        return isValidInstalledCache(root);
     }
 
     private void configurePiterServer() {
