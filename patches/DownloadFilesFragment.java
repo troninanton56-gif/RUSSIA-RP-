@@ -217,7 +217,7 @@ public class DownloadFilesFragment extends Fragment {
             return;
         }
         if (root.getUsableSpace() < REQUIRED_FREE_BYTES) {
-            fail("Нужно минимум 3 ГБ свободного места");
+            fail("Нужно минимум 3.5 ГБ свободного места");
             return;
         }
 
