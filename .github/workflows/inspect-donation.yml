@@ -1,7 +1,7 @@
 name: Inspect donation screen integration
 on:
   push:
-    branches: [ main ]
+    branches: [ main, update/client-1.1-complete ]
   workflow_dispatch:
 permissions:
   contents: read
