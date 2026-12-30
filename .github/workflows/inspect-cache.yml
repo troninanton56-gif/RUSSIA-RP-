@@ -362,7 +362,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import re, struct, zipfile
+          import hashlib, re, struct, zipfile
           from pathlib import PurePosixPath
 
           with zipfile.ZipFile("cache-inspect/files.zip") as z:
@@ -419,6 +419,7 @@ jobs:
               archive_paths = [line.strip().replace("/", "/") for line in archive_list if line.strip() and not line.lstrip().startswith("#")]
               owners = {}
               archive_counts = {}
+              duplicate_entries = {}
               for rel in archive_paths:
                   full = "files/" + rel.replace("\\", "/").lstrip("/")
                   if full not in members:
@@ -435,10 +436,22 @@ jobs:
                   names = []
                   for i in range(count):
                       off = 16 + i * 52
-                      name = data[off:off+32].split(bytes([0]), 1)[0].decode("utf-8", "replace").strip()
-                      if name:
-                          names.append(name.lower())
-                          owners.setdefault(name.lower(), []).append(rel)
+                      row = data[off:off+52]
+                      name = row[:32].split(bytes([0]), 1)[0].decode("utf-8", "replace").strip().lower()
+                      if not name:
+                          continue
+                      tex_offset, tex_size = struct.unpack_from("<II", row, 32)
+                      width, height = struct.unpack_from("<HH", row, 40)
+                      mip_count, flags = row[46], row[47]
+                      if tex_offset + tex_size > len(data):
+                          raise SystemExit(f"ASTC payload outside archive: {rel}:{name}")
+                      digest = hashlib.sha256(data[tex_offset:tex_offset+tex_size]).hexdigest()
+                      item = {"archive": rel, "sha": digest, "size": tex_size, "width": width, "height": height, "mips": mip_count, "flags": flags}
+                      names.append(name)
+                      if name in owners:
+                          duplicate_entries.setdefault(name, [owners[name]]).append(item)
+                      else:
+                          owners[name] = item
                   archive_counts[rel] = len(names)
               car_rel = next((p for p in archive_paths if p.lower().endswith("lr_cars.astc_arc")), None)
               if car_rel:
@@ -449,13 +462,35 @@ jobs:
                   for i in range(count):
                       off=16+i*52
                       name=car_data[off:off+32].split(bytes([0]),1)[0].decode("utf-8","replace").strip().lower()
-                      if name: car_names.append(name)
-                  collisions = {name: owners[name] for name in car_names if len(owners.get(name, [])) > 1}
+                      if name:
+                          car_names.append(name)
+                  car_duplicates = {name: duplicate_entries[name] for name in car_names if name in duplicate_entries}
                   print(f"ASTC ARCHIVES VALID: {len(archive_counts)}/{len(archive_paths)}")
                   print(f"ASTC CAR TEXTURES: {len(car_names)}")
-                  print(f"ASTC CAR TEXTURE NAME COLLISIONS: {len(collisions)}")
-                  for name, sources in sorted(collisions.items())[:100]:
-                      print(f"ASTC COLLISION {name}: {' -> '.join(sources)}")
+                  print(f"ASTC CAR TEXTURE NAME COLLISIONS: {len(car_duplicates)}")
+                  for name, items in sorted(car_duplicates.items()):
+                      hashes = [x["sha"] for x in items]
+                      print(f"ASTC COLLISION {name}: {' -> '.join(x['archive'] for x in items)}; same_payload={len(set(hashes)) == 1}; dimensions={[ (x['width'], x['height']) for x in items ]}; bytes={[x['size'] for x in items]}")
+                  # Check whether any duplicated car texture names are actually referenced by DFF data.
+                  img_path = "files/models/lr_cars.img"
+                  img_data = z.read(img_path)
+                  used = {}
+                  for i in range(struct.unpack_from("<I", img_data, 4)[0]):
+                      off = 8 + i * 32
+                      name = img_data[off+8:off+32].split(bytes([0]),1)[0].decode("ascii","replace").strip()
+                      if not name.lower().endswith(".dff"):
+                          continue
+                      sector, sectors = struct.unpack_from("<II", img_data, off)
+                      first, last = sector * 2048, (sector + sectors) * 2048
+                      if first > len(img_data) or last > len(img_data) or last <= first:
+                          continue
+                      raw_dff = img_data[first:last].lower()
+                      for texture_name in car_duplicates:
+                          if texture_name.encode("ascii","ignore") in raw_dff:
+                              used.setdefault(texture_name, []).append(name)
+                  print(f"CAR DFF REFERENCES TO COLLIDING TEXTURE NAMES: {len(used)}")
+                  for name, dffs in sorted(used.items()):
+                      print(f"CAR DFF USES COLLISION {name}: {', '.join(dffs[:30])}")
                   print("CAR ASTC DIRECTORY COUNTS:", {k: archive_counts[k] for k in archive_counts if "lr_cars" in k.lower()})
               else:
                   print("ASTC CAR ARCHIVE NOT REGISTERED IN archives.dat")
