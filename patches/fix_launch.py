@@ -5,7 +5,7 @@ source = path.read_text(encoding="utf-8")
 
 anchor = "    private void startGameTimer() {"
 
-crash_helper = """    private boolean showPreviousNativeCrashDiagnostic() {
+crash_helper = r"""    private boolean showPreviousNativeCrashDiagnostic() {
         if (android.os.Build.VERSION.SDK_INT < 30 || !isAdded()) return false;
         try {
             android.content.Context context = requireContext();
