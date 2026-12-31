@@ -5,17 +5,17 @@ source = path.read_text(encoding="utf-8")
 
 anchor = "    private void startGameTimer() {"
 
-crash_helper = """    private void showPreviousNativeCrashDiagnostic() {
-        if (android.os.Build.VERSION.SDK_INT < 30 || !isAdded()) return;
+crash_helper = """    private boolean showPreviousNativeCrashDiagnostic() {
+        if (android.os.Build.VERSION.SDK_INT < 30 || !isAdded()) return false;
         try {
             android.content.Context context = requireContext();
             android.app.ActivityManager manager = (android.app.ActivityManager)
                 context.getSystemService(android.content.Context.ACTIVITY_SERVICE);
-            if (manager == null) return;
+            if (manager == null) return false;
 
             java.util.List<android.app.ApplicationExitInfo> exits =
                 manager.getHistoricalProcessExitReasons(context.getPackageName(), 0, 12);
-            if (exits == null || exits.isEmpty()) return;
+            if (exits == null || exits.isEmpty()) return false;
 
             android.content.SharedPreferences prefs =
                 context.getSharedPreferences("russia_rp_crash_diagnostics", android.content.Context.MODE_PRIVATE);
@@ -97,11 +97,12 @@ crash_helper = """    private void showPreviousNativeCrashDiagnostic() {
                     })
                     .setNegativeButton("Закрыть", null)
                     .show();
-                return;
+                return true;
             }
         } catch (Exception error) {
             android.util.Log.e("RUSSIA-RP-DIAG", "Unable to read previous process exit reason", error);
         }
+        return false;
     }
 
 """
@@ -131,7 +132,7 @@ if "private void showPreviousNativeCrashDiagnostic()" not in source:
 if "showPreviousNativeCrashDiagnostic();" not in source:
     if anchor not in source:
         raise SystemExit("startGameTimer anchor not found for crash diagnostics call")
-    source = source.replace(anchor, anchor + "\n        showPreviousNativeCrashDiagnostic();", 1)
+    source = source.replace(anchor, anchor + "\n        if (showPreviousNativeCrashDiagnostic()) return;", 1)
 
 if "private boolean hasRussiaRpCache()" not in source:
     if anchor not in source:
