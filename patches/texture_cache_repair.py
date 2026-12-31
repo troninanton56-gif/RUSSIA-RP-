@@ -64,17 +64,31 @@ new_game = """    if (newResourceCache) {
 """
 replace_once(game, old_game, new_game)
 
-# Don't reject an ASTC-only cache just because its optional legacy IMG list is absent.
+# Preserve the legacy manifest path, but register the eight packaged model IMG
+# archives when this RUSSIA RP cache has no optional models/imglist.dat.
 stream = CPP / "Streaming.cpp"
-old_stream = """    if (CachePaths::NewCache(g_pszStorage)) {
-        const auto list = CachePaths::ReadImages(g_pszStorage, TOTAL_IMG_ARCHIVES, sizeof(ms_files[0].m_szName));
-"""
-new_stream = """    if (CachePaths::NewCache(g_pszStorage)) {
+stream_text = stream.read_text(encoding="utf-8")
+function_start = stream_text.find("void CStreaming::InitImageList() {")
+function_end = stream_text.find("void CStreaming::LoadInitialPeds()", function_start)
+if function_start < 0 or function_end < 0 or stream_text.find("void CStreaming::InitImageList() {", function_start + 1) >= 0:
+    raise SystemExit("Streaming.cpp: InitImageList function boundaries were not unique")
+new_function = """void CStreaming::InitImageList() {
+    readAheadReady = false;
+    for (auto& path : readAheadImages) path.clear();
+    for (auto& ms_file : ms_files) {
+        ms_file.m_szName[0] = 0;
+        ms_file.m_StreamHandle = -1;
+    }
+
+    if (CachePaths::NewCache(g_pszStorage)) {
         std::array<std::string, TOTAL_IMG_ARCHIVES> imagePaths{};
         size_t imageCount = 0;
         if (CachePaths::HasImageList(g_pszStorage)) {
             const auto list = CachePaths::ReadImages(g_pszStorage, TOTAL_IMG_ARCHIVES, sizeof(ms_files[0].m_szName));
-            if (!list.error.empty()) { Log("[IMG] rejected manifest: %s", list.error.c_str()); return; }
+            if (!list.error.empty()) {
+                Log("[IMG] rejected manifest: %s", list.error.c_str());
+                return;
+            }
             for (const auto& name : list.paths) {
                 if (imageCount >= imagePaths.size()) {
                     Log("[IMG] manifest exceeds native image descriptor capacity");
@@ -83,7 +97,6 @@ new_stream = """    if (CachePaths::NewCache(g_pszStorage)) {
                 imagePaths[imageCount++] = name;
             }
         } else {
-            // The RUSSIA RP cache contains eight IMG model packs but no legacy imglist.dat.
             static const char* fallbackImages[] = {
                 "models/lr_accessories.img",
                 "models/lr_cars.img",
@@ -108,23 +121,42 @@ new_stream = """    if (CachePaths::NewCache(g_pszStorage)) {
             }
             Log("[IMG] no imglist.dat; using eight validated RUSSIA RP model archives");
         }
+
         if (imageCount != TOTAL_IMG_ARCHIVES) {
             Log("[IMG] expected %u model archives, resolved %zu", TOTAL_IMG_ARCHIVES, imageCount);
             return;
         }
+
         for (size_t i = 0; i < imageCount; ++i) {
             const auto& name = imagePaths[i];
             const auto index = AddImageToList(name.c_str(), true);
-            if (index < 0) { Log("[STREAMING] IMG registration stopped at %zu: %s", i, name.c_str()); return; }
-            try { readAheadImages[index] = CachePaths::Absolute(g_pszStorage, name); }
-            catch (...) { /* preserve native loading */ }
+            if (index < 0) {
+                Log("[STREAMING] IMG registration stopped at %zu: %s", i, name.c_str());
+                return;
+            }
+            try {
+                readAheadImages[index] = CachePaths::Absolute(g_pszStorage, name);
+            } catch (...) {
+                /* preserve native loading */
+            }
         }
         readAheadReady = true;
         Log("[STREAMING] registered %zu IMG model archives", imageCount);
         return;
     }
-"""
 
+    CStreaming::AddImageToList("TEXDB\\\\GTA3.IMG", true);
+    CStreaming::AddImageToList("TEXDB\\\\GTA_INT.IMG", true);
+    CStreaming::AddImageToList("TEXDB\\\\SAMP.IMG", true);
+    CStreaming::AddImageToList("TEXDB\\\\SAMPCOL.IMG", true);
+    CStreaming::AddImageToList("TEXDB\\\\CARS.IMG", true);
+    CStreaming::AddImageToList("TEXDB\\\\SKINS.IMG", true);
+}
+
+"""
+stream_text = stream_text[:function_start] + new_function + stream_text[function_end:]
+stream.write_text(stream_text, encoding="utf-8")
+print("Streaming.cpp now registers all eight RUSSIA RP IMG model archives when imglist.dat is absent.")
 
 # Propagate archive-manifest/index failure to game startup rather than silently
 # continuing in strict ASTC mode with an empty catalog.
