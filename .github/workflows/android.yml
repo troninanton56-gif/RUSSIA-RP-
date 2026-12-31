@@ -115,6 +115,25 @@ jobs:
         run: python3 patches/fix_launch.py
       - name: Enable ARM32 and ARM64 persistent startup crash diagnostics
         run: python3 patches/startup_diagnostics.py
+      - name: Validate startup crash-diagnostic hooks
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          main = Path("client-source/сурсы/app/src/main/java/com/multirium/mobile/launcher/fragments/MainFragment.java").read_text(encoding="utf-8")
+          boot = Path("client-source/сурсы/app/src/main/java/com/multirium/mobile/core/BootDiagnostics.java")
+          required = (
+              'com.multirium.mobile.core.BootDiagnostics.mark("Play pressed; launching Samp");',
+              'showPreviousNativeCrashDiagnostic();',
+              'com.multirium.mobile.core.BootDiagnostics.readReport(context)',
+          )
+          missing = [item for item in required if item not in main]
+          if missing:
+              raise SystemExit("Startup diagnostics hooks missing: " + "; ".join(missing))
+          if not boot.is_file() or "AXIOM_BOOT_LOG" not in boot.read_text(encoding="utf-8"):
+              raise SystemExit("Persistent boot diagnostics logger was not generated")
+          print("Play-attempt marker, next-launch crash report, and persistent boot logger verified.")
+          PY
       - name: Apply RUSSIA RP winter theme and startup cache check
         run: python3 patches/winter_update.py
       - name: Add server-panel emblem and winter soundtrack
