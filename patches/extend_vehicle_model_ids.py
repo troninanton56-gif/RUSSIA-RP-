@@ -123,8 +123,8 @@ def main() -> None:
     native = game.read_text(encoding="utf-8")
     required = (
         "CachePaths::HasImageList(g_pszStorage)",
-        "required IMG model archive missing",
-        "validated all eight RUSSIA RP model archives",
+        "required model archive missing",
+        "validated all eight RUSSIA RP IMG model archives",
         "TextureDatabaseRuntime::InspectAstcArchives(g_pszStorage)",
     )
     missing = [item for item in required if item not in native]
