@@ -300,7 +300,7 @@ if play_marker not in main_source:
         raise SystemExit("MainFragment.java: startGameTimer anchor was not unique for play diagnostics")
     main_source = main_source.replace(
         play_anchor,
-        play_anchor + "\\n        " + play_marker,
+        play_anchor + "\n        " + play_marker,
         1,
     )
 
