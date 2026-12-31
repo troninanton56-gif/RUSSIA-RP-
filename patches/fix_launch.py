@@ -4,6 +4,107 @@ path = Path("client-source/сурсы/app/src/main/java/com/multirium/mobile/lau
 source = path.read_text(encoding="utf-8")
 
 anchor = "    private void startGameTimer() {"
+
+crash_helper = """    private void showPreviousNativeCrashDiagnostic() {
+        if (android.os.Build.VERSION.SDK_INT < 30 || !isAdded()) return;
+        try {
+            android.content.Context context = requireContext();
+            android.app.ActivityManager manager = (android.app.ActivityManager)
+                context.getSystemService(android.content.Context.ACTIVITY_SERVICE);
+            if (manager == null) return;
+
+            java.util.List<android.app.ApplicationExitInfo> exits =
+                manager.getHistoricalProcessExitReasons(context.getPackageName(), 0, 12);
+            if (exits == null || exits.isEmpty()) return;
+
+            android.content.SharedPreferences prefs =
+                context.getSharedPreferences("russia_rp_crash_diagnostics", android.content.Context.MODE_PRIVATE);
+            long lastShown = prefs.getLong("last_shown_exit_timestamp", 0L);
+
+            for (android.app.ApplicationExitInfo info : exits) {
+                if (info == null) continue;
+                int reason = info.getReason();
+                boolean abnormal = reason == android.app.ApplicationExitInfo.REASON_CRASH
+                    || reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
+                    || reason == android.app.ApplicationExitInfo.REASON_ANR
+                    || reason == android.app.ApplicationExitInfo.REASON_LOW_MEMORY
+                    || reason == android.app.ApplicationExitInfo.REASON_SIGNALED
+                    || reason == android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE;
+                long timestamp = info.getTimestamp();
+                if (!abnormal || timestamp <= lastShown ||
+                    System.currentTimeMillis() - timestamp > 3L * 24L * 60L * 60L * 1000L) continue;
+
+                String reasonName;
+                if (reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) reasonName = "Нативный сбой игрового клиента";
+                else if (reason == android.app.ApplicationExitInfo.REASON_CRASH) reasonName = "Сбой Java";
+                else if (reason == android.app.ApplicationExitInfo.REASON_ANR) reasonName = "Зависание приложения (ANR)";
+                else if (reason == android.app.ApplicationExitInfo.REASON_LOW_MEMORY) reasonName = "Недостаточно памяти";
+                else if (reason == android.app.ApplicationExitInfo.REASON_SIGNALED) reasonName = "Процесс завершён системным сигналом";
+                else reasonName = "Ошибка запуска процесса";
+
+                StringBuilder report = new StringBuilder();
+                report.append("RUSSIA RP — диагностика предыдущего вылета\n");
+                report.append("Причина: ").append(reasonName).append(" (код ").append(reason).append(")\n");
+                report.append("Процесс: ").append(info.getProcessName()).append("\n");
+                report.append("Время: ").append(new java.text.SimpleDateFormat(
+                    "dd.MM.yyyy HH:mm:ss", java.util.Locale.getDefault()
+                ).format(new java.util.Date(timestamp))).append("\n");
+                report.append("Android: ").append(android.os.Build.VERSION.RELEASE)
+                    .append(" (API ").append(android.os.Build.VERSION.SDK_INT).append(")\n");
+                report.append("Устройство: ").append(android.os.Build.MANUFACTURER)
+                    .append(" ").append(android.os.Build.MODEL).append("\n");
+                if (info.getDescription() != null && !info.getDescription().isEmpty()) {
+                    report.append("Описание: ").append(info.getDescription()).append("\n");
+                }
+
+                try (java.io.InputStream input = info.getTraceInputStream()) {
+                    if (input != null) {
+                        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+                        byte[] buffer = new byte[2048];
+                        int count;
+                        int total = 0;
+                        while ((count = input.read(buffer)) != -1 && total < 8192) {
+                            int accepted = Math.min(count, 8192 - total);
+                            output.write(buffer, 0, accepted);
+                            total += accepted;
+                        }
+                        String trace = output.toString("UTF-8").trim();
+                        if (!trace.isEmpty()) {
+                            report.append("\nТехническая трассировка:\n");
+                            report.append(trace);
+                        } else {
+                            report.append("\nТрассировка недоступна.");
+                        }
+                    } else {
+                        report.append("\nТрассировка недоступна.");
+                    }
+                } catch (Exception traceError) {
+                    report.append("\nНе удалось прочитать трассировку: ").append(traceError.getClass().getSimpleName());
+                }
+
+                final String diagnosticText = report.toString();
+                prefs.edit().putLong("last_shown_exit_timestamp", timestamp).apply();
+                new android.app.AlertDialog.Builder(context)
+                    .setTitle("Диагностика вылета игры")
+                    .setMessage(diagnosticText)
+                    .setPositiveButton("Копировать", (dialog, which) -> {
+                        android.content.ClipboardManager clipboard =
+                            (android.content.ClipboardManager) context.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                        if (clipboard != null) {
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("RUSSIA RP crash report", diagnosticText));
+                            android.widget.Toast.makeText(context, "Диагностика скопирована", android.widget.Toast.LENGTH_LONG).show();
+                        }
+                    })
+                    .setNegativeButton("Закрыть", null)
+                    .show();
+                return;
+            }
+        } catch (Exception error) {
+            android.util.Log.e("RUSSIA-RP-DIAG", "Unable to read previous process exit reason", error);
+        }
+    }
+
+"""
 helper = """    private boolean hasRussiaRpCache() {
         java.io.File external = requireActivity().getExternalFilesDir(null);
         // Use the same full file and ASTC validation as the cache installer.
@@ -21,6 +122,16 @@ helper = """    private boolean hasRussiaRpCache() {
     }
 
 """
+
+if "private void showPreviousNativeCrashDiagnostic()" not in source:
+    if anchor not in source:
+        raise SystemExit("startGameTimer anchor not found for crash diagnostics")
+    source = source.replace(anchor, crash_helper + anchor, 1)
+
+if "showPreviousNativeCrashDiagnostic();" not in source:
+    if anchor not in source:
+        raise SystemExit("startGameTimer anchor not found for crash diagnostics call")
+    source = source.replace(anchor, anchor + "\n        showPreviousNativeCrashDiagnostic();", 1)
 
 if "private boolean hasRussiaRpCache()" not in source:
     if anchor not in source:
