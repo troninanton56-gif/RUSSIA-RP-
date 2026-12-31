@@ -116,5 +116,62 @@ def main() -> None:
     path.write_text(after, encoding="utf-8")
     print(f"Extended vehicle preview allowlist for {len(EXTRA_VEHICLE_MODELS)} custom IDs in {path}")
 
+    # The later workflow stage replaces game.cpp after texture_cache_repair.py.
+    # Re-apply its ASTC-only preflight fix here, after the final native source
+    # replacement, so ASTC caches without models/imglist.dat can launch.
+    game = Path("client-source/сурсы/app/src/main/cpp/multirium/game/core/game.cpp")
+    if not game.is_file():
+        raise SystemExit(f"Final native game.cpp not found: {game}")
+    native = game.read_text(encoding="utf-8")
+    old_game = """    if (newResourceCache) {
+        const auto catalog = CachePaths::ReadImages(g_pszStorage, TOTAL_IMG_ARCHIVES, sizeof(CStreaming::ms_files[0].m_szName));
+        Log("[CACHE] new cache manifest detected; native IMG capacity=%u", TOTAL_IMG_ARCHIVES);
+        TextureDatabaseRuntime::InspectAstcArchives(g_pszStorage);
+        if (!catalog.error.empty()) {
+            Log("[WORLD] resource preflight rejected: %s", catalog.error.c_str());
+            return false;
+        }
+        Log("[IMG] preflight accepted %zu paths", catalog.paths.size());
+        Log("[ASTCARC] V3 index and diagnostic RGBA provider available");
+    } else Log("[CACHE] legacy resource mode");
+"""
+    new_game = """    if (newResourceCache) {
+        Log("[CACHE] ASTC resource cache detected");
+        if (CachePaths::HasImageList(g_pszStorage)) {
+            const auto images = CachePaths::ReadImages(g_pszStorage, TOTAL_IMG_ARCHIVES, sizeof(CStreaming::ms_files[0].m_szName));
+            if (!images.error.empty()) {
+                Log("[WORLD] IMG resource preflight rejected: %s", images.error.c_str());
+                return false;
+            }
+            Log("[IMG] preflight accepted %zu paths", images.paths.size());
+        } else {
+            Log("[IMG] no models/imglist.dat; continuing with ASTC-only cache");
+        }
+        if (!TextureDatabaseRuntime::InspectAstcArchives(g_pszStorage)) {
+            Log("[WORLD] ASTC cache preflight failed; refusing incomplete texture cache");
+            return false;
+        }
+        Log("[ASTCARC] V3 archive catalog validated");
+    } else Log("[CACHE] legacy resource mode");
+"""
+    if new_game not in native:
+        count = native.count(old_game)
+        if count != 1:
+            raise SystemExit(
+                "Final game.cpp ASTC patch anchor mismatch; refusing to build an APK "
+                f"with the unpatched native cache preflight (matches={count})."
+            )
+        native = native.replace(old_game, new_game, 1)
+        game.write_text(native, encoding="utf-8")
+    required = (
+        "CachePaths::HasImageList(g_pszStorage)",
+        "no models/imglist.dat; continuing with ASTC-only cache",
+        "TextureDatabaseRuntime::InspectAstcArchives(g_pszStorage)",
+    )
+    missing = [item for item in required if item not in native]
+    if missing:
+        raise SystemExit("Final game.cpp ASTC validation failed: " + ", ".join(missing))
+    print("Final native game.cpp ASTC-only cache preflight repaired and verified.")
+
 if __name__ == "__main__":
     main()
