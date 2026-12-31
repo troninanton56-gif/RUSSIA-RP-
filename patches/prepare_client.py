@@ -59,14 +59,14 @@ gradle_file.write_text(text, encoding="utf-8")
 root_cmake = APP / "src/main/cpp/CMakeLists.txt"
 cmake_text = root_cmake.read_text(encoding="utf-8")
 
-if not re.search(r"(?m)^\\s*project\\s*\\(", cmake_text):
-    minimum = re.search(r"(?m)^cmake_minimum_required\\([^\\n]*\\)\\s*$", cmake_text)
+if not re.search(r"(?m)^\s*project\s*\(", cmake_text):
+    minimum = re.search(r"(?m)^cmake_minimum_required\([^\n]*\)\s*$", cmake_text)
     if not minimum:
         raise SystemExit("CMake minimum-version declaration not found")
     insert_at = minimum.end()
-    cmake_text = cmake_text[:insert_at] + "\\nproject(RussiaRPClient LANGUAGES C CXX)" + cmake_text[insert_at:]
+    cmake_text = cmake_text[:insert_at] + "\nproject(RussiaRPClient LANGUAGES C CXX)" + cmake_text[insert_at:]
 
-minimum = re.search(r"(?m)^cmake_minimum_required\\([^\\n]*\\)\\s*$", cmake_text)
+minimum = re.search(r"(?m)^cmake_minimum_required\([^\n]*\)\s*$", cmake_text)
 if not minimum:
     raise SystemExit("CMake minimum-version declaration not found")
 
@@ -79,7 +79,7 @@ if "add_link_options(-Wl,-z,max-page-size=16384)" not in cmake_text:
     build_flags.append("add_link_options(-Wl,-z,max-page-size=16384)")
 if build_flags:
     insert_at = minimum.end()
-    cmake_text = cmake_text[:insert_at] + "\\n" + "\\n".join(build_flags) + cmake_text[insert_at:]
+    cmake_text = cmake_text[:insert_at] + "\n" + "\n".join(build_flags) + cmake_text[insert_at:]
 
 root_cmake.write_text(cmake_text, encoding="utf-8")
 
