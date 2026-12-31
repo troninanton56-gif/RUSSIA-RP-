@@ -145,7 +145,23 @@ def main() -> None:
             }
             Log("[IMG] preflight accepted %zu paths", images.paths.size());
         } else {
-            Log("[IMG] no models/imglist.dat; continuing with ASTC-only cache");
+            static const char* requiredImages[] = {
+                "models/lr_accessories.img",
+                "models/lr_cars.img",
+                "models/lr_interiors.img",
+                "models/lr_island.img",
+                "models/lr_map.img",
+                "models/lr_map02.img",
+                "models/lr_map03.img",
+                "models/lr_skins.img"
+            };
+            for (const char* relative : requiredImages) {
+                if (CachePaths::Resolve(g_pszStorage, relative).empty()) {
+                    Log("[WORLD] required IMG model archive missing: %s", relative);
+                    return false;
+                }
+            }
+            Log("[IMG] no imglist.dat; validated all eight RUSSIA RP model archives for native fallback registration");
         }
         if (!TextureDatabaseRuntime::InspectAstcArchives(g_pszStorage)) {
             Log("[WORLD] ASTC cache preflight failed; refusing incomplete texture cache");
@@ -165,7 +181,8 @@ def main() -> None:
         game.write_text(native, encoding="utf-8")
     required = (
         "CachePaths::HasImageList(g_pszStorage)",
-        "no models/imglist.dat; continuing with ASTC-only cache",
+        "required IMG model archive missing",
+        "validated all eight RUSSIA RP model archives",
         "TextureDatabaseRuntime::InspectAstcArchives(g_pszStorage)",
     )
     missing = [item for item in required if item not in native]
