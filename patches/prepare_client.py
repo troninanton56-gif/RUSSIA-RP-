@@ -72,6 +72,16 @@ if "add_compile_options(-O2 -fno-omit-frame-pointer)" not in cmake_text:
         "add_compile_options(-O2 -fno-omit-frame-pointer)\n",
         1,
     )
+if "add_link_options(-Wl,-z,max-page-size=16384)" not in cmake_text:
+    marker = "project(RussiaRPClient LANGUAGES C CXX)\\n"
+    if marker not in cmake_text:
+        raise SystemExit("Could not locate CMake project declaration for 16 KB ELF alignment")
+    cmake_text = cmake_text.replace(
+        marker,
+        marker + "# Align native ELF LOAD segments for Android 16 KB page-size devices.\\n"
+        "add_link_options(-Wl,-z,max-page-size=16384)\\n",
+        1,
+    )
 root_cmake.write_text(cmake_text, encoding="utf-8")
 
 # Conservative graphics defaults for devices without a saved graphics profile.
