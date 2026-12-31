@@ -38,6 +38,7 @@ jobs:
             java/com/multirium/mobile/launcher/Utils.kt \
             java/com/multirium/mobile/launcher/Config.kt \
             java/com/multirium/mobile/core/Samp.java \
+            java/com/multirium/mobile/core/BootDiagnostics.java \
             java/com/multirium/mobile/launcher/Config.java; do
             p="$root/$f"
             if [ -f "$p" ]; then
