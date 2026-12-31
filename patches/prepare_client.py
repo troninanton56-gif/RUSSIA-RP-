@@ -69,7 +69,7 @@ if "add_compile_options(-O2 -fno-omit-frame-pointer)" not in cmake_text:
         "project(RussiaRPClient LANGUAGES C CXX)\n",
         "project(RussiaRPClient LANGUAGES C CXX)\n"
         "# Optimized native client code; keep frame pointers for useful crash traces.\n"
-        "add_compile_options(-O3 -fno-omit-frame-pointer)\n",
+        "add_compile_options(-O2 -fno-omit-frame-pointer)\n",
         1,
     )
 root_cmake.write_text(cmake_text, encoding="utf-8")
