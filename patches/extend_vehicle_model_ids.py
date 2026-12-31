@@ -121,16 +121,33 @@ def main() -> None:
     if not game.is_file():
         raise SystemExit(f"Final native game.cpp not found: {game}")
     native = game.read_text(encoding="utf-8")
-    required = (
+    streaming_path = game.with_name("Streaming.cpp")
+    if not streaming_path.is_file():
+        raise SystemExit(f"Final native Streaming.cpp not found: {streaming_path}")
+    streaming = streaming_path.read_text(encoding="utf-8")
+
+    # Cache-mode and ASTC catalog checks belong to game.cpp. IMG fallback
+    # registration and its diagnostics belong to Streaming.cpp.
+    required_native = (
         "CachePaths::HasImageList(g_pszStorage)",
-        "required IMG model archive missing",
-        "validated all eight RUSSIA RP model archives for native fallback registration",
         "TextureDatabaseRuntime::InspectAstcArchives(g_pszStorage)",
+        "ASTC-only cache",
     )
-    missing = [item for item in required if item not in native]
-    if missing:
-        raise SystemExit("Final game.cpp ASTC validation failed: " + ", ".join(missing))
-    print("Final native game.cpp ASTC-only cache preflight verified.")
+    required_streaming = (
+        "required model archive missing",
+        "no imglist.dat; using eight validated RUSSIA RP model archives",
+        "readAheadReady = true;",
+    )
+    missing_native = [item for item in required_native if item not in native]
+    missing_streaming = [item for item in required_streaming if item not in streaming]
+    if missing_native or missing_streaming:
+        details = []
+        if missing_native:
+            details.append("game.cpp: " + ", ".join(missing_native))
+        if missing_streaming:
+            details.append("Streaming.cpp: " + ", ".join(missing_streaming))
+        raise SystemExit("Final ASTC/IMG cache validation failed: " + "; ".join(details))
+    print("Final game.cpp ASTC preflight and Streaming.cpp IMG fallback verified.")
 
 if __name__ == "__main__":
     main()
