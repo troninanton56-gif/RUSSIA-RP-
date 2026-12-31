@@ -568,14 +568,17 @@ jobs:
           test -s "$CXX_SHARED"
           install -m 0644 "$CXX_SHARED" "$RUNNER_TEMP/native-16k/arm64-v8a/libc++_shared.so"
 
-          # BASS maintainer's dedicated 16 KB Android build (arm64 included).
-          BASS_ZIP="$RUNNER_TEMP/bass-android-16k.zip"
+          # Current official BASS Android package. BASS 2.4.18.3 includes
+          # Android 16 KB page support; validate the exact arm64 ELF before use.
+          BASS_ZIP="$RUNNER_TEMP/bass-android.zip"
           curl --fail --location --retry 3 --retry-delay 2 \
-            "https://www.un4seen.com/stuff/bass-android-16k.zip" -o "$BASS_ZIP"
+            "https://www.un4seen.com/stuff/bass-android.zip" -o "$BASS_ZIP"
           python3 - "$BASS_ZIP" "$RUNNER_TEMP/native-16k/arm64-v8a/libbass.so" <<'PY'
           from pathlib import Path
           from zipfile import ZipFile
+          import struct
           import sys
+
           archive = Path(sys.argv[1])
           destination = Path(sys.argv[2])
           with ZipFile(archive) as zf:
@@ -584,12 +587,35 @@ jobs:
                   if name.replace("\\", "/").endswith("arm64-v8a/libbass.so")
               ]
               if len(candidates) != 1:
-                  raise SystemExit(f"Expected one arm64 BASS library in official archive, found {candidates}")
+                  raise SystemExit(
+                      f"Expected one arm64 BASS library in current official archive, found {candidates}"
+                  )
               data = zf.read(candidates[0])
-          if not data.startswith(b"\x7fELF"):
-              raise SystemExit("Downloaded BASS library is not an ELF file")
+
+          if len(data) < 64 or data[:4] != b"\x7fELF" or data[4] != 2 or data[5] not in (1, 2):
+              raise SystemExit("Current official BASS library is not a valid ELF64 arm64 library")
+          endian = "<" if data[5] == 1 else ">"
+          phoff = struct.unpack_from(endian + "Q", data, 32)[0]
+          phentsize = struct.unpack_from(endian + "H", data, 54)[0]
+          phnum = struct.unpack_from(endian + "H", data, 56)[0]
+          loads = []
+          for i in range(phnum):
+              fields = struct.unpack_from(endian + "IIQQQQQQ", data, phoff + i * phentsize)
+              if fields[0] == 1:
+                  offset, vaddr, align = fields[2], fields[3], fields[7]
+                  loads.append(align)
+                  if align < 16384 or (offset - vaddr) % 16384 != 0:
+                      raise SystemExit(
+                          f"Official BASS arm64 PT_LOAD is not 16 KB aligned: "
+                          f"offset={offset:#x}, vaddr={vaddr:#x}, align={align:#x}"
+                      )
+          if not loads:
+              raise SystemExit("Official BASS arm64 library has no PT_LOAD segments")
           destination.write_bytes(data)
-          print(f"Prepared official 16 KB BASS library from {candidates[0]} ({len(data)} bytes)")
+          print(
+              f"Prepared current official 16 KB BASS library from {candidates[0]} "
+              f"({len(data)} bytes; PT_LOAD alignments={loads})"
+          )
           PY
 
           echo "Prepared 16 KB native replacements:"
