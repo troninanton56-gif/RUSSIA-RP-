@@ -76,7 +76,7 @@ public class DownloadFilesFragment extends Fragment {
             "Textures/lr_island.astc_arc",
             "Textures/lr_radar.astc_arc",
             "audio/CONFIG/SOUNDINF.DAT",
-            "anim/anim.img",
+            // This cache ships ped.ifp; it does not include the legacy anim.img file.
             "anim/ped.ifp",
             "data/HANDLING.CFG",
             "data/CARMODS.DAT",
