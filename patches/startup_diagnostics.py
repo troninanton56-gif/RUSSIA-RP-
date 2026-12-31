@@ -291,17 +291,33 @@ if "showPreviousNativeCrashDiagnostic()" not in on_view_body:
         1,
     )
 
-# Record the Play-button attempt before the native client is started.
-# The report dialog searches for this exact marker after the next launcher open.
-play_anchor = "    private void startGameTimer() {"
+# Make sure the marker is inside startGame(), immediately before Samp starts.
+# The original client may already contain this marker; verify its location rather than
+# merely checking for the text somewhere in MainFragment.java.
+play_method = "public final void startGame() {"
 play_marker = 'com.multirium.mobile.core.BootDiagnostics.mark("Play pressed; launching Samp");'
-if play_marker not in main_source:
-    if main_source.count(play_anchor) != 1:
-        raise SystemExit("MainFragment.java: startGameTimer anchor was not unique for play diagnostics")
-    main_source = main_source.replace(
-        play_anchor,
-        play_anchor + "\n        " + play_marker,
-        1,
+method_pos = main_source.find(play_method)
+if method_pos < 0:
+    raise SystemExit("MainFragment.java: startGame() method was not found for diagnostics")
+brace_pos = main_source.find("{", method_pos)
+if brace_pos < 0:
+    raise SystemExit("MainFragment.java: startGame() opening brace was not found")
+depth = 1
+method_end = brace_pos + 1
+while method_end < len(main_source) and depth:
+    if main_source[method_end] == "{":
+        depth += 1
+    elif main_source[method_end] == "}":
+        depth -= 1
+    method_end += 1
+if depth:
+    raise SystemExit("MainFragment.java: startGame() method has unbalanced braces")
+method_body = main_source[brace_pos + 1:method_end - 1]
+if play_marker not in method_body:
+    main_source = (
+        main_source[:brace_pos + 1]
+        + "\n        " + play_marker
+        + main_source[brace_pos + 1:]
     )
 
 MAIN.write_text(main_source, encoding="utf-8")
