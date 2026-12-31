@@ -575,6 +575,11 @@ jobs:
 
           # Re-sign with the persistent CI key and explicitly enable both APK schemes.
           # Gradle's default debug signer on this project emitted v2 only.
+          # Align uncompressed native libraries to 16 KB before signing.
+          PAGE_ALIGNED_APK="${APK%.apk}-16k-aligned.apk"
+          "$ZIPALIGN" -P 16 -f 4 "$APK" "$PAGE_ALIGNED_APK"
+          APK="$PAGE_ALIGNED_APK"
+
           SIGNED_APK="${APK%.apk}-dual-signed.apk"
           "$APKSIGNER" sign \
             --ks "$HOME/.android/debug.keystore" \
@@ -589,7 +594,7 @@ jobs:
           APK="$SIGNED_APK"
 
           unzip -t "$APK" >/dev/null
-          "$ZIPALIGN" -c -p 4 "$APK"
+          "$ZIPALIGN" -c -P 16 4 "$APK"
           VERIFY_OUTPUT=$("$APKSIGNER" verify --verbose --print-certs --min-sdk-version 23 "$APK")
           printf '%s\\n' "$VERIFY_OUTPUT"
           printf '%s\\n' "$VERIFY_OUTPUT" | grep -F 'Verified using v1 scheme (JAR signing): true'
