@@ -120,19 +120,45 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          main = Path("client-source/сурсы/app/src/main/java/com/multirium/mobile/launcher/fragments/MainFragment.java").read_text(encoding="utf-8")
-          boot = Path("client-source/сурсы/app/src/main/java/com/multirium/mobile/core/BootDiagnostics.java")
-          required = (
-              'com.multirium.mobile.core.BootDiagnostics.mark("Play pressed; launching Samp");',
-              'showPreviousNativeCrashDiagnostic();',
-              'com.multirium.mobile.core.BootDiagnostics.readReport(context)',
-          )
-          missing = [item for item in required if item not in main]
-          if missing:
-              raise SystemExit("Startup diagnostics hooks missing: " + "; ".join(missing))
+          root = Path("client-source/сурсы/app/src/main/java/com/multirium/mobile")
+          main = (root / "launcher/fragments/MainFragment.java").read_text(encoding="utf-8")
+          app = (root / "App.kt").read_text(encoding="utf-8")
+          samp = (root / "core/Samp.java").read_text(encoding="utf-8")
+          boot = root / "core/BootDiagnostics.java"
+
+          method = "public final void startGame() {"
+          start = main.find(method)
+          if start < 0:
+              raise SystemExit("MainFragment.java: startGame() not found")
+          brace = main.find("{", start)
+          depth = 1
+          end = brace + 1
+          while end < len(main) and depth:
+              if main[end] == "{":
+                  depth += 1
+              elif main[end] == "}":
+                  depth -= 1
+              end += 1
+          if depth:
+              raise SystemExit("MainFragment.java: startGame() braces are unbalanced")
+          body = main[brace + 1:end - 1]
+          marker = 'BootDiagnostics.mark("Play pressed; launching Samp");'
+          if marker not in body:
+              raise SystemExit("Play-attempt marker is not inside startGame()")
+
+          view_start = main.find("public void onViewCreated")
+          view_end = main.find("private void installLrPanel", view_start)
+          if view_start < 0 or view_end < 0 or "showPreviousNativeCrashDiagnostic()" not in main[view_start:view_end]:
+              raise SystemExit("Launcher onViewCreated does not show the previous crash report")
+          if "BootDiagnostics.readReport(context)" not in main:
+              raise SystemExit("Crash report reader is missing")
+          if "BootDiagnostics.install(this)" not in app:
+              raise SystemExit("Application does not install persistent boot diagnostics")
           if not boot.is_file() or "AXIOM_BOOT_LOG" not in boot.read_text(encoding="utf-8"):
-              raise SystemExit("Persistent boot diagnostics logger was not generated")
-          print("Play-attempt marker, next-launch crash report, and persistent boot logger verified.")
+              raise SystemExit("Persistent boot logger was not generated")
+          if 'BootDiagnostics.mark("Samp.onCreate begin")' not in samp or 'BootDiagnostics.mark("initializeSAMP begin")' not in samp:
+              raise SystemExit("Samp startup-stage markers are missing")
+          print("Verified Play marker in startGame(), launcher crash dialog, Application logger, and Samp stage markers.")
           PY
       - name: Apply RUSSIA RP winter theme and startup cache check
         run: python3 patches/winter_update.py
