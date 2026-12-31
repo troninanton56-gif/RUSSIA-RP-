@@ -75,6 +75,15 @@ public class DownloadFilesFragment extends Fragment {
             "Textures/lr_vinyls.astc_arc",
             "Textures/lr_island.astc_arc",
             "Textures/lr_radar.astc_arc",
+            // Native streaming requires all eight model IMG archives.
+            "models/lr_accessories.img",
+            "models/lr_cars.img",
+            "models/lr_interiors.img",
+            "models/lr_island.img",
+            "models/lr_map.img",
+            "models/lr_map02.img",
+            "models/lr_map03.img",
+            "models/lr_skins.img",
             "audio/CONFIG/SOUNDINF.DAT",
             // This cache ships ped.ifp; it does not include the legacy anim.img file.
             "anim/ped.ifp",
