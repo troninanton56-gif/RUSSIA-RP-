@@ -55,33 +55,32 @@ if removed != 1:
     raise SystemExit(f"Expected one stale V108 preBuild guard, removed {removed}")
 gradle_file.write_text(text, encoding="utf-8")
 
-# Root CMake file should declare a project explicitly.
+# Configure the native build independently of the baseline project's project() name.
 root_cmake = APP / "src/main/cpp/CMakeLists.txt"
 cmake_text = root_cmake.read_text(encoding="utf-8")
-if "project(" not in cmake_text:
-    cmake_text = cmake_text.replace(
-        "cmake_minimum_required(VERSION 3.12)\n",
-        "cmake_minimum_required(VERSION 3.12)\nproject(RussiaRPClient LANGUAGES C CXX)\n",
-        1,
-    )
+
+if not re.search(r"(?m)^\\s*project\\s*\\(", cmake_text):
+    minimum = re.search(r"(?m)^cmake_minimum_required\\([^\\n]*\\)\\s*$", cmake_text)
+    if not minimum:
+        raise SystemExit("CMake minimum-version declaration not found")
+    insert_at = minimum.end()
+    cmake_text = cmake_text[:insert_at] + "\\nproject(RussiaRPClient LANGUAGES C CXX)" + cmake_text[insert_at:]
+
+minimum = re.search(r"(?m)^cmake_minimum_required\\([^\\n]*\\)\\s*$", cmake_text)
+if not minimum:
+    raise SystemExit("CMake minimum-version declaration not found")
+
+build_flags = []
 if "add_compile_options(-O2 -fno-omit-frame-pointer)" not in cmake_text:
-    cmake_text = cmake_text.replace(
-        "project(RussiaRPClient LANGUAGES C CXX)\n",
-        "project(RussiaRPClient LANGUAGES C CXX)\n"
-        "# Optimized native client code; keep frame pointers for useful crash traces.\n"
-        "add_compile_options(-O2 -fno-omit-frame-pointer)\n",
-        1,
-    )
+    build_flags.append("# Keep conservative native optimization and frame pointers for crash traces.")
+    build_flags.append("add_compile_options(-O2 -fno-omit-frame-pointer)")
 if "add_link_options(-Wl,-z,max-page-size=16384)" not in cmake_text:
-    marker = "project(RussiaRPClient LANGUAGES C CXX)\\n"
-    if marker not in cmake_text:
-        raise SystemExit("Could not locate CMake project declaration for 16 KB ELF alignment")
-    cmake_text = cmake_text.replace(
-        marker,
-        marker + "# Align native ELF LOAD segments for Android 16 KB page-size devices.\\n"
-        "add_link_options(-Wl,-z,max-page-size=16384)\\n",
-        1,
-    )
+    build_flags.append("# Align native ELF LOAD segments for Android 16 KB page-size devices.")
+    build_flags.append("add_link_options(-Wl,-z,max-page-size=16384)")
+if build_flags:
+    insert_at = minimum.end()
+    cmake_text = cmake_text[:insert_at] + "\\n" + "\\n".join(build_flags) + cmake_text[insert_at:]
+
 root_cmake.write_text(cmake_text, encoding="utf-8")
 
 # Conservative graphics defaults for devices without a saved graphics profile.
