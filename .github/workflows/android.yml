@@ -113,6 +113,8 @@ jobs:
           grep -q 'dropbox.com/scl/fi/ur05jj47heoemg8eocs40/files.zip' "$target"
       - name: Fix launch detection for installed RUSSIA RP cache
         run: python3 patches/fix_launch.py
+      - name: Enable ARM32 and ARM64 persistent startup crash diagnostics
+        run: python3 patches/startup_diagnostics.py
       - name: Apply RUSSIA RP winter theme and startup cache check
         run: python3 patches/winter_update.py
       - name: Add server-panel emblem and winter soundtrack
