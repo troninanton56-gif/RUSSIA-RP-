@@ -74,9 +74,9 @@ build_flags = []
 if "add_compile_options(-O2 -fno-omit-frame-pointer)" not in cmake_text:
     build_flags.append("# Keep conservative native optimization and frame pointers for crash traces.")
     build_flags.append("add_compile_options(-O2 -fno-omit-frame-pointer)")
-if "add_link_options(-Wl,-z,max-page-size=16384)" not in cmake_text:
+if "add_link_options(-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384)" not in cmake_text:
     build_flags.append("# Align native ELF LOAD segments for Android 16 KB page-size devices.")
-    build_flags.append("add_link_options(-Wl,-z,max-page-size=16384)")
+    build_flags.append("add_link_options(-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384)")
 if build_flags:
     insert_at = minimum.end()
     cmake_text = cmake_text[:insert_at] + "\n" + "\n".join(build_flags) + cmake_text[insert_at:]
