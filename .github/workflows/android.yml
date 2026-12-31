@@ -331,7 +331,7 @@ jobs:
           target="client-source/сурсы/app/src/main/java/com/multirium/mobile/launcher/fragments/DownloadFilesFragment.java"
           test -f "$target"
           cp "patches/DownloadFilesFragment.java" "$target"
-          grep -q 'dropbox.com/scl/fi/tzdjzedfmca3se3v079zc/files.zip' "$target"
+          grep -q 'dropbox.com/scl/fi/ur05jj47heoemg8eocs40/files.zip' "$target"
       - name: Fix launch detection for installed RUSSIA RP cache
         run: python3 patches/fix_launch.py
       - name: Apply RUSSIA RP winter theme and startup cache check
