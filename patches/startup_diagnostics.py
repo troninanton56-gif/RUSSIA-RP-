@@ -291,5 +291,18 @@ if "showPreviousNativeCrashDiagnostic()" not in on_view_body:
         1,
     )
 
+# Record the Play-button attempt before the native client is started.
+# The report dialog searches for this exact marker after the next launcher open.
+play_anchor = "    private void startGameTimer() {"
+play_marker = 'com.multirium.mobile.core.BootDiagnostics.mark("Play pressed; launching Samp");'
+if play_marker not in main_source:
+    if main_source.count(play_anchor) != 1:
+        raise SystemExit("MainFragment.java: startGameTimer anchor was not unique for play diagnostics")
+    main_source = main_source.replace(
+        play_anchor,
+        play_anchor + "\\n        " + play_marker,
+        1,
+    )
+
 MAIN.write_text(main_source, encoding="utf-8")
 print("Installed ARM32/ARM64 persistent boot logger and launcher crash report.")
