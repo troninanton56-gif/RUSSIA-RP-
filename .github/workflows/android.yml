@@ -582,7 +582,7 @@ jobs:
               if len(candidates) != 1:
                   raise SystemExit(f"Expected one arm64 BASS library in official archive, found {candidates}")
               data = zf.read(candidates[0])
-          if not data.startswith(b"\\x7fELF"):
+          if not data.startswith(b"\x7fELF"):
               raise SystemExit("Downloaded BASS library is not an ELF file")
           destination.write_bytes(data)
           print(f"Prepared official 16 KB BASS library from {candidates[0]} ({len(data)} bytes)")
@@ -741,7 +741,7 @@ jobs:
               entries = [n for n in zf.namelist() if n.startswith("lib/arm64-v8a/") and n.endswith(".so")]
               for name in entries:
                   data = zf.read(name)
-                  if len(data) < 64 or data[:4] != b"\\x7fELF" or data[4] != 2:
+                  if len(data) < 64 or data[:4] != b"\x7fELF" or data[4] != 2:
                       bad.append((name, "not ELF64"))
                       continue
                   endian = "<" if data[5] == 1 else ">"
