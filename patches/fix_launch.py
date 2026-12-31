@@ -153,7 +153,7 @@ if old_guard not in source:
     raise SystemExit("legacy cache guard not found")
 source = source.replace(old_guard, new_guard, 1)
 
-// Show the previous process termination report as soon as the launcher opens.
+# Show the previous process termination report as soon as the launcher opens.
 if "showPreviousNativeCrashDiagnostic();" not in source[source.find("public void onViewCreated"):source.find("private void installLrPanel")]:
     on_view_anchor = "        installLrPanel();"
     if on_view_anchor not in source:
