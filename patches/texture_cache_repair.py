@@ -70,14 +70,61 @@ old_stream = """    if (CachePaths::NewCache(g_pszStorage)) {
         const auto list = CachePaths::ReadImages(g_pszStorage, TOTAL_IMG_ARCHIVES, sizeof(ms_files[0].m_szName));
 """
 new_stream = """    if (CachePaths::NewCache(g_pszStorage)) {
-        if (!CachePaths::HasImageList(g_pszStorage)) {
-            readAheadReady=true;
-            Log("[STREAMING] ASTC-only cache; no IMG descriptors required");
+        std::array<std::string, TOTAL_IMG_ARCHIVES> imagePaths{};
+        size_t imageCount = 0;
+        if (CachePaths::HasImageList(g_pszStorage)) {
+            const auto list = CachePaths::ReadImages(g_pszStorage, TOTAL_IMG_ARCHIVES, sizeof(ms_files[0].m_szName));
+            if (!list.error.empty()) { Log("[IMG] rejected manifest: %s", list.error.c_str()); return; }
+            for (const auto& name : list.paths) {
+                if (imageCount >= imagePaths.size()) {
+                    Log("[IMG] manifest exceeds native image descriptor capacity");
+                    return;
+                }
+                imagePaths[imageCount++] = name;
+            }
+        } else {
+            // The RUSSIA RP cache contains eight IMG model packs but no legacy imglist.dat.
+            static const char* fallbackImages[] = {
+                "models/lr_accessories.img",
+                "models/lr_cars.img",
+                "models/lr_interiors.img",
+                "models/lr_island.img",
+                "models/lr_map.img",
+                "models/lr_map02.img",
+                "models/lr_map03.img",
+                "models/lr_skins.img"
+            };
+            for (const char* relative : fallbackImages) {
+                const auto resolved = CachePaths::Resolve(g_pszStorage, relative);
+                if (resolved.empty()) {
+                    Log("[IMG] required model archive missing: %s", relative);
+                    return;
+                }
+                if (imageCount >= imagePaths.size()) {
+                    Log("[IMG] fallback archive list exceeds native descriptor capacity");
+                    return;
+                }
+                imagePaths[imageCount++] = resolved;
+            }
+            Log("[IMG] no imglist.dat; using eight validated RUSSIA RP model archives");
+        }
+        if (imageCount != TOTAL_IMG_ARCHIVES) {
+            Log("[IMG] expected %u model archives, resolved %zu", TOTAL_IMG_ARCHIVES, imageCount);
             return;
         }
-        const auto list = CachePaths::ReadImages(g_pszStorage, TOTAL_IMG_ARCHIVES, sizeof(ms_files[0].m_szName));
+        for (size_t i = 0; i < imageCount; ++i) {
+            const auto& name = imagePaths[i];
+            const auto index = AddImageToList(name.c_str(), true);
+            if (index < 0) { Log("[STREAMING] IMG registration stopped at %zu: %s", i, name.c_str()); return; }
+            try { readAheadImages[index] = CachePaths::Absolute(g_pszStorage, name); }
+            catch (...) { /* preserve native loading */ }
+        }
+        readAheadReady = true;
+        Log("[STREAMING] registered %zu IMG model archives", imageCount);
+        return;
+    }
 """
-replace_once(stream, old_stream, new_stream)
+
 
 # Propagate archive-manifest/index failure to game startup rather than silently
 # continuing in strict ASTC mode with an empty catalog.
