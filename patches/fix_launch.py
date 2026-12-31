@@ -24,14 +24,10 @@ crash_helper = r"""    private boolean showPreviousNativeCrashDiagnostic() {
             for (android.app.ApplicationExitInfo info : exits) {
                 if (info == null) continue;
                 int reason = info.getReason();
-                boolean abnormal = reason == android.app.ApplicationExitInfo.REASON_CRASH
-                    || reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
-                    || reason == android.app.ApplicationExitInfo.REASON_ANR
-                    || reason == android.app.ApplicationExitInfo.REASON_LOW_MEMORY
-                    || reason == android.app.ApplicationExitInfo.REASON_SIGNALED
-                    || reason == android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE;
                 long timestamp = info.getTimestamp();
-                if (!abnormal || timestamp <= lastShown ||
+                // Include every recorded termination reason: Android may classify
+                // native exits as EXIT_SELF or SIGNALED on some vendor builds.
+                if (timestamp <= lastShown ||
                     System.currentTimeMillis() - timestamp > 3L * 24L * 60L * 60L * 1000L) continue;
 
                 String reasonName;
@@ -40,12 +36,18 @@ crash_helper = r"""    private boolean showPreviousNativeCrashDiagnostic() {
                 else if (reason == android.app.ApplicationExitInfo.REASON_ANR) reasonName = "Зависание приложения (ANR)";
                 else if (reason == android.app.ApplicationExitInfo.REASON_LOW_MEMORY) reasonName = "Недостаточно памяти";
                 else if (reason == android.app.ApplicationExitInfo.REASON_SIGNALED) reasonName = "Процесс завершён системным сигналом";
-                else reasonName = "Ошибка запуска процесса";
+                else if (reason == android.app.ApplicationExitInfo.REASON_EXIT_SELF) reasonName = "Процесс завершился самостоятельно";
+                else if (reason == android.app.ApplicationExitInfo.REASON_USER_REQUESTED) reasonName = "Остановка по запросу пользователя или Android";
+                else reasonName = "Завершение процесса (код причины " + reason + ")";
 
                 StringBuilder report = new StringBuilder();
                 report.append("RUSSIA RP — диагностика предыдущего вылета\n");
                 report.append("Причина: ").append(reasonName).append(" (код ").append(reason).append(")\n");
                 report.append("Процесс: ").append(info.getProcessName()).append("\n");
+                report.append("Код завершения: ").append(info.getStatus()).append("\n");
+                report.append("Память при завершении: PSS=").append(info.getPss())
+                    .append(" KB, RSS=").append(info.getRss()).append(" KB\n");
+                report.append("Важность процесса: ").append(info.getImportance()).append("\n");
                 report.append("Время: ").append(new java.text.SimpleDateFormat(
                     "dd.MM.yyyy HH:mm:ss", java.util.Locale.getDefault()
                 ).format(new java.util.Date(timestamp))).append("\n");
@@ -124,7 +126,7 @@ helper = """    private boolean hasRussiaRpCache() {
 
 """
 
-if "private void showPreviousNativeCrashDiagnostic()" not in source:
+if "private boolean showPreviousNativeCrashDiagnostic()" not in source:
     if anchor not in source:
         raise SystemExit("startGameTimer anchor not found for crash diagnostics")
     source = source.replace(anchor, crash_helper + anchor, 1)
@@ -150,6 +152,17 @@ new_guard = "        if (Utils.hasNewCache(requireActivity().getExternalFilesDir
 if old_guard not in source:
     raise SystemExit("legacy cache guard not found")
 source = source.replace(old_guard, new_guard, 1)
+
+// Show the previous process termination report as soon as the launcher opens.
+if "showPreviousNativeCrashDiagnostic();" not in source[source.find("public void onViewCreated"):source.find("private void installLrPanel")]:
+    on_view_anchor = "        installLrPanel();"
+    if on_view_anchor not in source:
+        raise SystemExit("MainFragment onViewCreated installLrPanel anchor missing")
+    source = source.replace(
+        on_view_anchor,
+        on_view_anchor + "\n        view.postDelayed(() -> { if (isAdded()) showPreviousNativeCrashDiagnostic(); }, 700L);",
+        1,
+    )
 
 path.write_text(source, encoding="utf-8")
 print("RUSSIA RP cache marker now enables the normal Samp launch flow.")
